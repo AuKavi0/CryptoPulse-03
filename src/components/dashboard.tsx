@@ -60,55 +60,49 @@ export function Dashboard() {
 
   const fetchPrices = useCallback(async () => {
     try {
-      const symbolsParam = JSON.stringify(SYMBOLS_TO_WATCH.map(s => s.replace('.P', '')));
-      const response = await fetch(`https://fapi.binance.com/fapi/v1/ticker/price?symbols=${symbolsParam}`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch prices from Binance API');
-      }
-      const data: BinanceTickerResponse = await response.json();
-      
-      const newAlerts: Record<string, Alert[]> = {};
-
-      setPrices(prevPrices => {
-        const newPricesState: Record<string, PriceData> = {};
+        const symbolsParam = JSON.stringify(SYMBOLS_TO_WATCH.map(s => s.replace('.P', '')));
+        const response = await fetch(`https://fapi.binance.com/fapi/v1/ticker/price?symbols=${symbolsParam}`);
+        if (!response.ok) {
+            throw new Error('Failed to fetch prices from Binance API');
+        }
+        const data: BinanceTickerResponse = await response.json();
+        
         const priceMap = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
+        const newPrices: Record<string, PriceData> = {};
+        const newAlerts: { symbol: string; alert: Alert }[] = [];
 
-        SYMBOLS_TO_WATCH.forEach(symbol => {
-          const newPrice = priceMap.get(symbol);
-          if (newPrice !== undefined) {
-            const oldPriceData = prevPrices[symbol] || { current: newPrice, previous: newPrice, change: 0 };
-            
-            // Only proceed if there's an actual price change
-            if (oldPriceData.current !== newPrice) {
-              const priceChangeFromPrevious = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
-              newPricesState[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChangeFromPrevious };
-
-              if (Math.abs(priceChangeFromPrevious) >= threshold) {
-                const newAlert: Alert = {
-                  percent: priceChangeFromPrevious,
-                  old: oldPriceData.current,
-                  new: newPrice,
-                  time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-                };
-                
-                if (!newAlerts[symbol]) {
-                  newAlerts[symbol] = [];
+        setPrices(prevPrices => {
+            const nextPrices = { ...prevPrices };
+            SYMBOLS_TO_WATCH.forEach(symbol => {
+                const newPrice = priceMap.get(symbol);
+                if (newPrice !== undefined) {
+                    const oldPriceData = prevPrices[symbol] || { current: newPrice, previous: newPrice, change: 0 };
+                    
+                    if (oldPriceData.current !== newPrice) {
+                        const priceChange = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
+                        nextPrices[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChange };
+                        
+                        if (Math.abs(priceChange) >= threshold) {
+                            newAlerts.push({
+                                symbol,
+                                alert: {
+                                    percent: priceChange,
+                                    old: oldPriceData.current,
+                                    new: newPrice,
+                                    time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                                }
+                            });
+                        }
+                    } else {
+                        nextPrices[symbol] = oldPriceData;
+                    }
                 }
-                newAlerts[symbol].unshift(newAlert);
-              }
-            } else {
-              // If no price change, carry over the old state
-              newPricesState[symbol] = oldPriceData;
-            }
-          }
+            });
+            return nextPrices;
         });
-        return newPricesState;
-      });
 
-      const hasNewAlerts = Object.keys(newAlerts).length > 0;
-      if(hasNewAlerts) {
-        Object.entries(newAlerts).forEach(([symbol, symbolAlerts]) => {
-            symbolAlerts.forEach(alert => {
+        if (newAlerts.length > 0) {
+            newAlerts.forEach(({ symbol, alert }) => {
                 toast({
                     title: `🚨 Price Alert: ${symbol}`,
                     description: `Change of ${alert.percent.toFixed(2)}% detected.`,
@@ -116,21 +110,25 @@ export function Dashboard() {
                     onClick: () => setActiveTab('alerts'),
                 });
             });
-        });
 
-        setAlerts(prevAlerts => {
-          const updatedAlerts = {...prevAlerts};
-          for (const symbol in newAlerts) {
-            if (!updatedAlerts[symbol]) {
-              updatedAlerts[symbol] = [];
-            }
-            updatedAlerts[symbol].unshift(...newAlerts[symbol]);
-          }
-          return updatedAlerts;
-        });
-      }
+            setAlerts(prevAlerts => {
+                const updatedAlerts = { ...prevAlerts };
+                newAlerts.forEach(({ symbol, alert }) => {
+                    if (!updatedAlerts[symbol]) {
+                        updatedAlerts[symbol] = [];
+                    }
+                    updatedAlerts[symbol].unshift(alert);
+                });
+                return updatedAlerts;
+            });
+        }
     } catch (error) {
       console.error(error);
+      toast({
+        title: "Error Fetching Prices",
+        description: "Could not fetch data from Binance API.",
+        variant: "destructive",
+      })
     }
   }, [threshold, toast]);
 
@@ -141,9 +139,9 @@ export function Dashboard() {
   useEffect(() => {
     if (!isClient) return;
     
-    const interval = setInterval(fetchPrices, 5000);
     // Initial fetch
     fetchPrices();
+    const interval = setInterval(fetchPrices, 5000);
 
     return () => clearInterval(interval);
   }, [fetchPrices, isClient]);
@@ -401,6 +399,8 @@ export function Dashboard() {
   );
     
     
+    
+
     
 
     
