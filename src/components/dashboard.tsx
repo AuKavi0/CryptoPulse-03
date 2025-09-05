@@ -58,79 +58,82 @@ export function Dashboard() {
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('summary');
 
-  const fetchPrices = useCallback(async () => {
-    try {
-        const symbolsParam = JSON.stringify(SYMBOLS_TO_WATCH.map(s => s.replace('.P', '')));
-        const response = await fetch(`https://fapi.binance.com/fapi/v1/ticker/price?symbols=${symbolsParam}`);
-        if (!response.ok) {
-            throw new Error('Failed to fetch prices from Binance API');
-        }
-        const data: BinanceTickerResponse = await response.json();
-        
-        const priceMap = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
-        const newPrices: Record<string, PriceData> = {};
-        const newAlerts: { symbol: string; alert: Alert }[] = [];
+  const processPriceData = useCallback((data: BinanceTickerResponse) => {
+    setPrices(prevPrices => {
+      const priceMap = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
+      const nextPrices = { ...prevPrices };
+      const newAlerts: { symbol: string; alert: Alert }[] = [];
 
-        setPrices(prevPrices => {
-            const nextPrices = { ...prevPrices };
-            SYMBOLS_TO_WATCH.forEach(symbol => {
-                const newPrice = priceMap.get(symbol);
-                if (newPrice !== undefined) {
-                    const oldPriceData = prevPrices[symbol] || { current: newPrice, previous: newPrice, change: 0 };
-                    
-                    if (oldPriceData.current !== newPrice) {
-                        const priceChange = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
-                        nextPrices[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChange };
-                        
-                        if (Math.abs(priceChange) >= threshold) {
-                            newAlerts.push({
-                                symbol,
-                                alert: {
-                                    percent: priceChange,
-                                    old: oldPriceData.current,
-                                    new: newPrice,
-                                    time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-                                }
-                            });
-                        }
-                    } else {
-                        nextPrices[symbol] = oldPriceData;
-                    }
+      SYMBOLS_TO_WATCH.forEach(symbol => {
+        const newPrice = priceMap.get(symbol);
+        if (newPrice !== undefined) {
+          const oldPriceData = prevPrices[symbol] || { current: newPrice, previous: newPrice, change: 0 };
+          
+          if (oldPriceData.current !== newPrice) {
+            const priceChange = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
+            nextPrices[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChange };
+            
+            if (Math.abs(priceChange) >= threshold) {
+              newAlerts.push({
+                symbol,
+                alert: {
+                  percent: priceChange,
+                  old: oldPriceData.current,
+                  new: newPrice,
+                  time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
                 }
-            });
-            return nextPrices;
+              });
+            }
+          } else {
+            nextPrices[symbol] = oldPriceData;
+          }
+        }
+      });
+
+      if (newAlerts.length > 0) {
+        setAlerts(prevAlerts => {
+          const updatedAlerts = { ...prevAlerts };
+          newAlerts.forEach(({ symbol, alert }) => {
+            if (!updatedAlerts[symbol]) {
+              updatedAlerts[symbol] = [];
+            }
+            updatedAlerts[symbol].unshift(alert);
+          });
+          return updatedAlerts;
         });
 
-        if (newAlerts.length > 0) {
-            newAlerts.forEach(({ symbol, alert }) => {
-                toast({
-                    title: `🚨 Price Alert: ${symbol}`,
-                    description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-                    variant: "default",
-                    onClick: () => setActiveTab('alerts'),
-                });
-            });
+        newAlerts.forEach(({ symbol, alert }) => {
+          toast({
+            title: `🚨 Price Alert: ${symbol}`,
+            description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+            variant: "default",
+            onClick: () => setActiveTab('alerts'),
+          });
+        });
+      }
 
-            setAlerts(prevAlerts => {
-                const updatedAlerts = { ...prevAlerts };
-                newAlerts.forEach(({ symbol, alert }) => {
-                    if (!updatedAlerts[symbol]) {
-                        updatedAlerts[symbol] = [];
-                    }
-                    updatedAlerts[symbol].unshift(alert);
-                });
-                return updatedAlerts;
-            });
-        }
+      return nextPrices;
+    });
+  }, [threshold, toast]);
+
+  const fetchPrices = useCallback(async () => {
+    try {
+      const symbolsParam = JSON.stringify(SYMBOLS_TO_WATCH.map(s => s.replace('.P', '')));
+      const response = await fetch(`https://fapi.binance.com/fapi/v1/ticker/price?symbols=${symbolsParam}`);
+      if (!response.ok) {
+        throw new Error('Failed to fetch prices from Binance API');
+      }
+      const data: BinanceTickerResponse = await response.json();
+      processPriceData(data);
     } catch (error) {
       console.error(error);
       toast({
         title: "Error Fetching Prices",
         description: "Could not fetch data from Binance API.",
         variant: "destructive",
-      })
+      });
     }
-  }, [threshold, toast]);
+  }, [processPriceData, toast]);
 
   useEffect(() => {
     setIsClient(true);
@@ -397,10 +400,6 @@ export function Dashboard() {
         </main>
       </div>
   );
-    
-    
-    
-
-    
+}
 
     
