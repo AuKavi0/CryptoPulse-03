@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
@@ -5,21 +6,18 @@ import { SYMBOLS_TO_WATCH } from "@/lib/constants";
 import { getSummary } from "@/app/actions";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Icons } from "@/components/icons";
-import { AlertCircle, ArrowDown, ArrowUp, Bot, LineChart, Sparkles, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Separator } from './ui/separator';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartConfig } from '@/components/ui/chart';
-import { LineChart as RechartsLineChart, CartesianGrid, XAxis, YAxis, Line, Tooltip, Area, AreaChart } from 'recharts';
-
+import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 
 type PriceData = {
   current: number;
@@ -39,14 +37,12 @@ type BinanceTickerResponse = {
     price: string;
 }[];
 
-
 const chartConfig = {
   price: {
     label: "Price",
     color: "hsl(var(--primary))",
   },
 } satisfies ChartConfig;
-
 
 export function Dashboard() {
   const { toast } = useToast();
@@ -57,7 +53,7 @@ export function Dashboard() {
   const [selectedAlertSymbol, setSelectedAlertSymbol] = useState('all');
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [selectedSummarySymbol, setSelectedSummarySymbol] = useState(SYMBOLS_TO_WATCH[0]);
-  const [isClient, setIsClient] = useState(false)
+  const [isClient, setIsClient] = useState(false);
 
   const fetchPrices = useCallback(async () => {
     try {
@@ -120,7 +116,6 @@ export function Dashboard() {
           return updatedAlerts;
         });
       }
-
     } catch (error) {
       console.error(error);
       toast({
@@ -131,19 +126,15 @@ export function Dashboard() {
     }
   }, [threshold, toast]);
 
-
   useEffect(() => {
-    setIsClient(true)
+    setIsClient(true);
   }, []);
 
   useEffect(() => {
     if (!isClient) return;
     
-    fetchPrices(); // Initial fetch
-
-    const interval = setInterval(() => {
-        fetchPrices();
-    }, 5000); // Fetch every 5 seconds
+    fetchPrices();
+    const interval = setInterval(fetchPrices, 5000);
 
     return () => clearInterval(interval);
   }, [fetchPrices, isClient]);
@@ -160,12 +151,15 @@ export function Dashboard() {
 
     setSummary(prev => ({ ...prev, [selectedSummarySymbol]: { loading: true, text: '' } }));
 
-    const summaryText = await getSummary({
-      symbol: selectedSummarySymbol,
-      alerts: alerts[selectedSummarySymbol],
-    });
-
-    setSummary(prev => ({ ...prev, [selectedSummarySymbol]: { loading: false, text: summaryText } }));
+    try {
+      const summaryText = await getSummary({
+        symbol: selectedSummarySymbol,
+        alerts: alerts[selectedSummarySymbol],
+      });
+      setSummary(prev => ({ ...prev, [selectedSummarySymbol]: { loading: false, text: summaryText } }));
+    } catch (error) {
+      setSummary(prev => ({ ...prev, [selectedSummarySymbol]: { loading: false, text: 'Failed to generate summary.' } }));
+    }
   };
   
   const filteredAlerts = useMemo(() => {
@@ -190,26 +184,24 @@ export function Dashboard() {
       ])
       .sort((a, b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime());
 
-    const uniquePricePoints = Array.from(new Map(pricePoints.map(p => [p.time, p])).values());
-    
-    return uniquePricePoints;
+    return Array.from(new Map(pricePoints.map(p => [p.time, p])).values());
   }, [alerts, selectedChartSymbol]);
 
   return (
-      <div className="flex flex-col min-h-screen bg-background font-body p-4 sm:p-6 lg:p-8">
-        <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
+      <div className="flex flex-col min-h-screen bg-background font-body">
+        <header className="sticky top-0 z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-4 sm:p-6 border-b bg-background/80 backdrop-blur-sm">
           <div className="flex items-center gap-3">
             <Icons.logo className="h-8 w-8 text-primary" />
             <h1 className="text-3xl font-bold font-headline text-foreground">Crypto Pulse</h1>
           </div>
-          <Card className="w-full sm:w-auto sm:min-w-[300px]">
-            <CardHeader className="p-4">
+          <Card className="w-full sm:w-auto sm:min-w-[300px] shadow-none">
+            <CardHeader className="p-3">
               <Label htmlFor="threshold-slider" className="text-sm font-medium flex items-center gap-2">
                 <AlertCircle className="h-4 w-4" />
                 Alert Threshold: <span className="text-primary font-bold">{threshold.toFixed(1)}%</span>
               </Label>
             </CardHeader>
-            <CardContent className="p-4 pt-0">
+            <CardContent className="p-3 pt-0">
               <Slider
                 id="threshold-slider"
                 min={0.1}
@@ -222,133 +214,24 @@ export function Dashboard() {
           </Card>
         </header>
 
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 flex-grow">
-            <div className="xl:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
-                <Card className="md:col-span-2">
-                    <CardHeader>
-                        <CardTitle>AI Daily Summary</CardTitle>
-                        <CardDescription>Get a GenAI summary of a symbol's volatility today.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="flex flex-col sm:flex-row gap-4">
-                        <Select value={selectedSummarySymbol} onValueChange={setSelectedSummarySymbol}>
-                            <SelectTrigger className="flex-grow">
-                                <SelectValue placeholder="Select a symbol" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {SYMBOLS_TO_WATCH.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                            </SelectContent>
-                        </Select>
-                        <Button onClick={handleSummarize} disabled={summary[selectedSummarySymbol]?.loading} className="w-full sm:w-auto">
-                            {summary[selectedSummarySymbol]?.loading ? (
-                                "Generating..."
-                            ) : (
-                                <>
-                                    <Sparkles className="mr-2 h-4 w-4" /> Generate for {selectedSummarySymbol.replace('.P', '')}
-                                </>
-                            )}
-                        </Button>
-                    </CardContent>
-                    <CardFooter>
-                        {summary[selectedSummarySymbol]?.loading ? (
-                            <div className="space-y-2 w-full">
-                                <Skeleton className="h-4 w-4/5" />
-                                <Skeleton className="h-4 w-full" />
-                                <Skeleton className="h-4 w-3/4" />
-                            </div>
-                        ) : summary[selectedSummarySymbol]?.text ? (
-                            <div className="text-sm prose prose-sm max-w-none">
-                                <p>{summary[selectedSummarySymbol].text}</p>
-                            </div>
-                        ) : (
-                            <div className="text-center text-sm text-muted-foreground py-4 w-full">
-                                Generate a summary to see it here.
-                            </div>
-                        )}
-                    </CardFooter>
-                </Card>
-
-                <Card className="md:col-span-2">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <LineChart className="h-5 w-5 text-primary" />
-                            Price History
-                        </CardTitle>
-                        <CardDescription>
-                            Historical price chart based on triggered alerts for a symbol.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <Select value={selectedChartSymbol} onValueChange={setSelectedChartSymbol}>
-                            <SelectTrigger>
-                                <SelectValue placeholder="Select a symbol" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {SYMBOLS_TO_WATCH.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                            </SelectContent>
-                        </Select>
-                        {chartData.length > 1 ? (
-                            <ChartContainer config={chartConfig} className="h-[250px] w-full">
-                                <AreaChart data={chartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
-                                    <defs>
-                                        <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.8} />
-                                            <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0.1} />
-                                        </linearGradient>
-                                    </defs>
-                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-                                    <XAxis
-                                        dataKey="time"
-                                        tickLine={false}
-                                        axisLine={false}
-                                        tickMargin={8}
-                                        tickFormatter={(value) => value}
-                                    />
-                                    <YAxis
-                                        domain={['dataMin', 'dataMax']}
-                                        tickLine={false}
-                                        axisLine={false}
-                                        tickMargin={8}
-                                        tickFormatter={(value: number) => `$${value.toFixed(3)}`}
-                                    />
-                                    <Tooltip
-                                        cursor={{ stroke: 'hsl(var(--border))', strokeWidth: 2, strokeDasharray: "3 3" }}
-                                        content={<ChartTooltipContent
-                                            formatter={(value) => `$${(value as number).toFixed(4)}`}
-                                            labelFormatter={(label) => `Time: ${label}`}
-                                        />}
-                                    />
-                                    <Area type="monotone" dataKey="price" stroke="hsl(var(--primary))" fill="url(#chart-fill)" strokeWidth={2} dot={false} />
-                                </AreaChart>
-                            </ChartContainer>
-                        ) : (
-                            <div className="text-center text-sm text-muted-foreground py-10">
-                                Not enough data to display chart. At least 2 alerts are needed.
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
-            </div>
-
-            <Tabs defaultValue="prices" className="h-full flex flex-col xl:col-span-1">
-                <TabsList className="grid w-full grid-cols-2">
-                    <TabsTrigger value="prices">Live Prices</TabsTrigger>
-                    <TabsTrigger value="alerts">Alerts</TabsTrigger>
-                </TabsList>
-                <TabsContent value="prices" className="flex-grow">
-                    <Card className="h-full">
+        <main className="flex-grow p-4 sm:p-6 lg:p-8">
+            <div className="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-4 gap-6 h-full">
+                
+                <div className="lg:col-span-1 xl:col-span-1 h-full">
+                    <Card className="h-full flex flex-col">
                         <CardHeader>
                             <CardTitle>Live Prices</CardTitle>
-                            <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols from Binance.</CardDescription>
+                            <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols.</CardDescription>
                         </CardHeader>
-                        <CardContent className="h-[calc(100vh-380px)] p-0">
-                            <ScrollArea className="h-full">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-4 p-6 pt-0">
+                        <CardContent className="flex-grow p-0">
+                            <ScrollArea className="h-[calc(100vh-240px)]">
+                                <div className="grid grid-cols-1 gap-4 p-6 pt-0">
                                     {SYMBOLS_TO_WATCH.map(symbol => (
                                         <Card key={symbol} className="bg-card/50">
                                             <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                                <CardTitle className="text-lg">{symbol.replace('.P', '')}</CardTitle>
+                                                <CardTitle className="text-base">{symbol.replace('.P', '')}</CardTitle>
                                                 <span className={cn(
-                                                    "text-xs flex items-center",
+                                                    "text-xs flex items-center font-semibold",
                                                     (prices[symbol]?.change || 0) > 0 ? 'text-green-500' : (prices[symbol]?.change || 0) < 0 ? 'text-red-500' : 'text-muted-foreground'
                                                 )}>
                                                     {(prices[symbol]?.change || 0) > 0 ? <ArrowUp className="h-3 w-3 mr-1" /> : (prices[symbol]?.change || 0) < 0 ? <ArrowDown className="h-3 w-3 mr-1" /> : null}
@@ -356,12 +239,9 @@ export function Dashboard() {
                                                 </span>
                                             </CardHeader>
                                             <CardContent>
-                                                <div className="text-2xl font-bold">
-                                                    ${prices[symbol]?.current.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) || '...'}
+                                                <div className="text-xl font-bold">
+                                                    ${prices[symbol]?.current.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) || <Skeleton className="h-6 w-24" />}
                                                 </div>
-                                                <p className="text-xs text-muted-foreground">
-                                                  PERP
-                                                </p>
                                             </CardContent>
                                         </Card>
                                     ))}
@@ -369,13 +249,91 @@ export function Dashboard() {
                             </ScrollArea>
                         </CardContent>
                     </Card>
-                </TabsContent>
-                <TabsContent value="alerts" className="flex-grow">
-                    <Card className="h-full">
+                </div>
+
+                <div className="lg:col-span-2 xl:col-span-3 grid grid-cols-1 xl:grid-cols-2 gap-6">
+                    <Card className="xl:col-span-2">
+                        <CardHeader>
+                            <CardTitle>AI Daily Summary</CardTitle>
+                            <CardDescription>Get a GenAI summary of a symbol's volatility today.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="flex flex-col sm:flex-row gap-4">
+                            <Select value={selectedSummarySymbol} onValueChange={setSelectedSummarySymbol}>
+                                <SelectTrigger className="flex-grow">
+                                    <SelectValue placeholder="Select a symbol" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {SYMBOLS_TO_WATCH.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                            <Button onClick={handleSummarize} disabled={summary[selectedSummarySymbol]?.loading} className="w-full sm:w-auto">
+                                {summary[selectedSummarySymbol]?.loading ? "Generating..." : <><Sparkles className="mr-2 h-4 w-4" /> Generate Summary</>}
+                            </Button>
+                        </CardContent>
+                        <CardContent>
+                             {summary[selectedSummarySymbol]?.loading ? (
+                                <div className="space-y-2 w-full">
+                                    <Skeleton className="h-4 w-4/5" />
+                                    <Skeleton className="h-4 w-full" />
+                                    <Skeleton className="h-4 w-3/4" />
+                                </div>
+                            ) : summary[selectedSummarySymbol]?.text ? (
+                                <div className="text-sm prose prose-sm max-w-none bg-muted rounded-md p-4">
+                                    <p>{summary[selectedSummarySymbol].text}</p>
+                                </div>
+                            ) : (
+                                <div className="text-center text-sm text-muted-foreground py-4 w-full border rounded-md">
+                                    Generate a summary to see it here.
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+
+                    <Card className="xl:col-span-2">
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                                <LineChart className="h-5 w-5 text-primary" /> Price History
+                            </CardTitle>
+                             <CardDescription>Historical price chart based on triggered alerts.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            <Select value={selectedChartSymbol} onValueChange={setSelectedChartSymbol}>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Select a symbol" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {SYMBOLS_TO_WATCH.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                            {chartData.length > 1 ? (
+                                <ChartContainer config={chartConfig} className="h-[250px] w-full">
+                                    <AreaChart data={chartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
+                                        <defs>
+                                            <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.8} />
+                                                <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0.1} />
+                                            </linearGradient>
+                                        </defs>
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                                        <XAxis dataKey="time" tickLine={false} axisLine={false} tickMargin={8} />
+                                        <YAxis domain={['dataMin', 'dataMax']} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: number) => `$${value.toFixed(3)}`} />
+                                        <Tooltip content={<ChartTooltipContent formatter={(value) => `$${(value as number).toFixed(4)}`} labelFormatter={(label) => `Time: ${label}`} />} />
+                                        <Area type="monotone" dataKey="price" stroke="hsl(var(--primary))" fill="url(#chart-fill)" strokeWidth={2} dot={false} />
+                                    </AreaChart>
+                                </ChartContainer>
+                            ) : (
+                                <div className="text-center text-sm text-muted-foreground py-10 border rounded-md">
+                                    Not enough data to display chart. At least 2 alerts are needed.
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                    
+                    <Card className="xl:col-span-2">
                         <CardHeader>
                             <CardTitle>Price Alerts</CardTitle>
                             <CardDescription>Significant price movements based on your threshold.</CardDescription>
-                            <div className="flex items-center gap-2 pt-2">
+                             <div className="flex items-center gap-2 pt-2">
                                 <Select value={selectedAlertSymbol} onValueChange={setSelectedAlertSymbol}>
                                     <SelectTrigger className="flex-grow">
                                         <SelectValue placeholder="Select Symbol" />
@@ -390,38 +348,37 @@ export function Dashboard() {
                                 </Button>
                             </div>
                         </CardHeader>
-                        <CardContent className="h-[calc(100vh-380px)] p-0">
-                            <ScrollArea className="h-full">
-                                <div className="p-6 pt-0">
-                                    {filteredAlerts.length === 0 ? (
-                                        <div className="text-center text-muted-foreground py-10">No alerts triggered yet.</div>
-                                    ) : (
-                                        <div className="space-y-4">
-                                            {filteredAlerts.map((alert, index) => (
-                                                <div key={index} className="flex items-start gap-4">
-                                                    <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", alert.percent > 0 ? "bg-green-100 text-green-600" : "bg-red-100 text-red-600")}>
-                                                        {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
-                                                    </span>
-                                                    <div className="flex-grow">
-                                                        <p className="font-semibold">{alert.symbol.replace('.P','')} <span className="font-normal text-muted-foreground">({alert.time})</span></p>
-                                                        <p className="text-sm">
-                                                            Change: <span className={cn("font-bold", alert.percent > 0 ? "text-green-600" : "text-red-600")}>{alert.percent.toFixed(2)}%</span>
-                                                        </p>
-                                                        <p className="text-xs text-muted-foreground">
-                                                            ${alert.old.toFixed(4)} → ${alert.new.toFixed(4)}
-                                                        </p>
-                                                    </div>
+                        <CardContent>
+                             <ScrollArea className="h-80">
+                                 {filteredAlerts.length === 0 ? (
+                                    <div className="text-center text-muted-foreground py-10 border rounded-md">No alerts triggered yet.</div>
+                                ) : (
+                                    <div className="space-y-4">
+                                        {filteredAlerts.map((alert, index) => (
+                                            <div key={index} className="flex items-start gap-4">
+                                                <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", alert.percent > 0 ? "bg-green-100 dark:bg-green-900/50 text-green-600 dark:text-green-400" : "bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400")}>
+                                                    {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
+                                                </span>
+                                                <div className="flex-grow">
+                                                    <p className="font-semibold">{alert.symbol.replace('.P','')} <span className="font-normal text-muted-foreground">({alert.time})</span></p>
+                                                    <p className="text-sm">
+                                                        Change: <span className={cn("font-bold", alert.percent > 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>{alert.percent.toFixed(2)}%</span>
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        ${alert.old.toFixed(4)} → ${alert.new.toFixed(4)}
+                                                    </p>
                                                 </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-                            </ScrollArea>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                             </ScrollArea>
                         </CardContent>
                     </Card>
-                </TabsContent>
-            </Tabs>
-        </div>
+                </div>
+            </div>
+        </main>
       </div>
   );
-}
+
+    
