@@ -185,7 +185,7 @@ export function Dashboard() {
                           </div>
                           <p className={cn(
                             "text-xs text-muted-foreground flex items-center",
-                            (prices[symbol]?.change || 0) > 0 ? 'text-accent' : (prices[symbol]?.change || 0) < 0 ? 'text-red-400' : ''
+                            (prices[symbol]?.change || 0) > 0 ? 'text-accent' : (prices[symbol]?.change || 0) < 0 ? 'text-destructive' : ''
                           )}>
                             {(prices[symbol]?.change || 0) > 0 ? <ArrowUp className="h-3 w-3 mr-1" /> : (prices[symbol]?.change || 0) < 0 ? <ArrowDown className="h-3 w-3 mr-1" /> : null}
                             {(prices[symbol]?.change || 0).toFixed(2)}%
@@ -234,13 +234,13 @@ export function Dashboard() {
                           <div className="space-y-4">
                             {filteredAlerts.map((alert, index) => (
                               <div key={index} className="flex items-start gap-4">
-                                <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", alert.percent > 0 ? "bg-accent/20 text-accent" : "bg-red-500/20 text-red-400")}>
+                                <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", alert.percent > 0 ? "bg-accent/20 text-accent" : "bg-destructive/20 text-destructive")}>
                                   {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
                                 </span>
                                 <div className="flex-grow">
                                   <p className="font-semibold">{alert.symbol} <span className="font-normal text-muted-foreground">({alert.time})</span></p>
                                   <p className="text-sm">
-                                    Change: <span className={cn("font-bold", alert.percent > 0 ? "text-accent" : "text-red-400")}>{alert.percent.toFixed(2)}%</span>
+                                    Change: <span className={cn("font-bold", alert.percent > 0 ? "text-accent" : "text-destructive")}>{alert.percent.toFixed(2)}%</span>
                                   </p>
                                   <p className="text-xs text-muted-foreground">
                                     ${alert.old.toFixed(4)} → ${alert.new.toFixed(4)}
