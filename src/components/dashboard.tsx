@@ -94,12 +94,6 @@ export function Dashboard() {
               }
               newAlerts[symbol].unshift(newAlert);
               alertTriggered = true;
-              
-              toast({
-                title: `🚨 Price Alert: ${symbol}`,
-                description: `Change of ${priceChangeFromPrevious.toFixed(2)}% detected.`,
-                variant: "default",
-              });
             }
           }
         });
@@ -107,6 +101,17 @@ export function Dashboard() {
       });
 
       if(alertTriggered) {
+        const newAlertEntries = Object.entries(newAlerts);
+        newAlertEntries.forEach(([symbol, alerts]) => {
+            alerts.forEach(alert => {
+                toast({
+                    title: `🚨 Price Alert: ${symbol}`,
+                    description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+                    variant: "default",
+                });
+            });
+        });
+
         setAlerts(prevAlerts => {
           const updatedAlerts = {...prevAlerts};
           for (const symbol in newAlerts) {
@@ -120,11 +125,6 @@ export function Dashboard() {
       }
     } catch (error) {
       console.error(error);
-      toast({
-        title: "Error Fetching Prices",
-        description: "Could not fetch live data from Binance.",
-        variant: "destructive"
-      });
     }
   }, [threshold, toast]);
 
