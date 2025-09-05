@@ -23,7 +23,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 type PriceData = {
   current: number;
-  previous: number;
   change: number;
 };
 
@@ -58,70 +57,70 @@ export function Dashboard() {
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('summary');
   
-  const [dataQueue, setDataQueue] = useState<BinanceTickerResponse[]>([]);
-
-  useEffect(() => {
-    if (dataQueue.length === 0) return;
-
-    const data = dataQueue[0];
+  const processPriceData = useCallback((data: BinanceTickerResponse) => {
     const priceMap = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
-    const newAlerts: { symbol: string; alert: Alert }[] = [];
+    const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
 
     setPrices(currentPrices => {
-      const nextPrices: Record<string, PriceData> = {};
-      
-      SYMBOLS_TO_WATCH.forEach(symbol => {
-        const newPrice = priceMap.get(symbol);
-        if (newPrice !== undefined) {
-          const oldPriceData = currentPrices[symbol] || { current: newPrice, previous: newPrice, change: 0 };
-          
-          if (oldPriceData.current !== newPrice) {
-            const priceChange = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
-            nextPrices[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChange };
-            
-            if (Math.abs(priceChange) >= threshold) {
-              const newAlert = {
-                percent: priceChange,
-                old: oldPriceData.current,
-                new: newPrice,
-                time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-              };
-              newAlerts.push({ symbol, alert: newAlert });
+        const nextPrices: Record<string, PriceData> = {};
+        SYMBOLS_TO_WATCH.forEach(symbol => {
+            const newPrice = priceMap.get(symbol);
+            if (newPrice !== undefined) {
+                const oldPriceData = currentPrices[symbol] || { current: newPrice, change: 0 };
+                const oldPrice = oldPriceData.current;
+
+                if (oldPrice !== newPrice) {
+                    const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
+                    nextPrices[symbol] = { current: newPrice, change: priceChange };
+
+                    if (Math.abs(priceChange) >= threshold) {
+                        const newAlert = {
+                            percent: priceChange,
+                            old: oldPrice,
+                            new: newPrice,
+                            time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                        };
+                        newGeneratedAlerts.push({ symbol, alert: newAlert });
+                    }
+                } else {
+                    // If price is the same, carry over the old data
+                    nextPrices[symbol] = oldPriceData;
+                }
+            } else {
+                 // If symbol not in new data, carry over old data
+                if (currentPrices[symbol]) {
+                    nextPrices[symbol] = currentPrices[symbol];
+                }
             }
-          } else {
-            nextPrices[symbol] = oldPriceData;
-          }
-        }
-      });
-      
-      if (newAlerts.length > 0) {
-        setAlerts(prevAlerts => {
-          const updatedAlerts = { ...prevAlerts };
-          newAlerts.forEach(({ symbol, alert }) => {
-            if (!updatedAlerts[symbol]) {
-              updatedAlerts[symbol] = [];
-            }
-            updatedAlerts[symbol].unshift(alert);
-          });
-          return updatedAlerts;
         });
 
-        newAlerts.forEach(({symbol, alert}) => {
-            toast({
-              title: `🚨 Price Alert: ${symbol}`,
-              description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-              variant: "default",
-              onClick: () => setActiveTab('alerts'),
+        if (newGeneratedAlerts.length > 0) {
+            setAlerts(prevAlerts => {
+                const updatedAlerts = { ...prevAlerts };
+                newGeneratedAlerts.forEach(({ symbol, alert }) => {
+                    if (!updatedAlerts[symbol]) {
+                        updatedAlerts[symbol] = [];
+                    }
+                    updatedAlerts[symbol].unshift(alert);
+                });
+                return updatedAlerts;
             });
-        });
-      }
-
-      return { ...currentPrices, ...nextPrices };
+        }
+        
+        return { ...currentPrices, ...nextPrices };
     });
 
-    setDataQueue(q => q.slice(1));
+    // We show toasts outside of the state setter to avoid issues with React render cycles
+    newGeneratedAlerts.forEach(({symbol, alert}) => {
+        toast({
+          title: `🚨 Price Alert: ${symbol}`,
+          description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+          variant: "default",
+          onClick: () => setActiveTab('alerts'),
+        });
+    });
 
-  }, [dataQueue, threshold, toast]);
+  }, [threshold, toast]);
 
   const fetchPrices = useCallback(async () => {
     try {
@@ -131,7 +130,7 @@ export function Dashboard() {
         throw new Error('Failed to fetch prices from Binance API');
       }
       const data: BinanceTickerResponse = await response.json();
-      setDataQueue(q => [...q, data]);
+      processPriceData(data);
     } catch (error) {
       console.error(error);
       toast({
@@ -140,12 +139,12 @@ export function Dashboard() {
         variant: "destructive",
       });
     }
-  }, [toast]);
-
+  }, [processPriceData, toast]);
+  
   useEffect(() => {
     setIsClient(true);
   }, []);
-  
+
   useEffect(() => {
     if (!isClient) return;
     
@@ -408,9 +407,3 @@ export function Dashboard() {
       </div>
   );
 }
-
-    
-    
-    
-
-    
