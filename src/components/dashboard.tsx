@@ -48,6 +48,9 @@ const chartConfig = {
 export function Dashboard() {
   const { toast } = useToast();
   const [prices, setPrices] = useState<Record<string, PriceData>>({});
+  const pricesRef = useRef(prices);
+  pricesRef.current = prices;
+
   const [alerts, setAlerts] = useState<Record<string, Alert[]>>({});
   const [threshold, setThreshold] = useState(0.5);
   const [summary, setSummary] = useState<Record<string, { loading: boolean; text: string }>>({});
@@ -60,66 +63,61 @@ export function Dashboard() {
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
     const priceMap = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
     const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
+    const currentPrices = pricesRef.current;
+    const nextPrices: Record<string, PriceData> = {};
 
-    setPrices(currentPrices => {
-        const nextPrices: Record<string, PriceData> = {};
-        SYMBOLS_TO_WATCH.forEach(symbol => {
-            const newPrice = priceMap.get(symbol);
-            if (newPrice !== undefined) {
-                const oldPriceData = currentPrices[symbol] || { current: newPrice, change: 0 };
-                const oldPrice = oldPriceData.current;
+    SYMBOLS_TO_WATCH.forEach(symbol => {
+        const newPrice = priceMap.get(symbol);
+        if (newPrice !== undefined) {
+            const oldPriceData = currentPrices[symbol] || { current: newPrice, change: 0 };
+            const oldPrice = oldPriceData.current;
 
-                if (oldPrice !== newPrice) {
-                    const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
-                    nextPrices[symbol] = { current: newPrice, change: priceChange };
+            if (oldPrice !== newPrice) {
+                const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
+                nextPrices[symbol] = { current: newPrice, change: priceChange };
 
-                    if (Math.abs(priceChange) >= threshold) {
-                        const newAlert = {
-                            percent: priceChange,
-                            old: oldPrice,
-                            new: newPrice,
-                            time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-                        };
-                        newGeneratedAlerts.push({ symbol, alert: newAlert });
-                    }
-                } else {
-                    // If price is the same, carry over the old data
-                    nextPrices[symbol] = oldPriceData;
+                if (Math.abs(priceChange) >= threshold) {
+                    const newAlert = {
+                        percent: priceChange,
+                        old: oldPrice,
+                        new: newPrice,
+                        time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                    };
+                    newGeneratedAlerts.push({ symbol, alert: newAlert });
                 }
             } else {
-                 // If symbol not in new data, carry over old data
-                if (currentPrices[symbol]) {
-                    nextPrices[symbol] = currentPrices[symbol];
-                }
+                nextPrices[symbol] = oldPriceData;
             }
-        });
-
-        if (newGeneratedAlerts.length > 0) {
-            setAlerts(prevAlerts => {
-                const updatedAlerts = { ...prevAlerts };
-                newGeneratedAlerts.forEach(({ symbol, alert }) => {
-                    if (!updatedAlerts[symbol]) {
-                        updatedAlerts[symbol] = [];
-                    }
-                    updatedAlerts[symbol].unshift(alert);
-                });
-                return updatedAlerts;
-            });
+        } else {
+            if (currentPrices[symbol]) {
+                nextPrices[symbol] = currentPrices[symbol];
+            }
         }
-        
-        return { ...currentPrices, ...nextPrices };
     });
 
-    // We show toasts outside of the state setter to avoid issues with React render cycles
-    newGeneratedAlerts.forEach(({symbol, alert}) => {
-        toast({
-          title: `🚨 Price Alert: ${symbol}`,
-          description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-          variant: "default",
-          onClick: () => setActiveTab('alerts'),
+    setPrices(prevPrices => ({ ...prevPrices, ...nextPrices }));
+
+    if (newGeneratedAlerts.length > 0) {
+        setAlerts(prevAlerts => {
+            const updatedAlerts = { ...prevAlerts };
+            newGeneratedAlerts.forEach(({ symbol, alert }) => {
+                if (!updatedAlerts[symbol]) {
+                    updatedAlerts[symbol] = [];
+                }
+                updatedAlerts[symbol].unshift(alert);
+            });
+            return updatedAlerts;
         });
-    });
 
+        newGeneratedAlerts.forEach(({symbol, alert}) => {
+            toast({
+              title: `🚨 Price Alert: ${symbol}`,
+              description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+              variant: "default",
+              onClick: () => setActiveTab('alerts'),
+            });
+        });
+    }
   }, [threshold, toast]);
 
   const fetchPrices = useCallback(async () => {
