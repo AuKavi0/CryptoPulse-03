@@ -14,9 +14,12 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Icons } from "@/components/icons";
-import { AlertCircle, ArrowDown, ArrowUp, Bot, Sparkles, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Bot, LineChart, Sparkles, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Separator } from './ui/separator';
+import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartConfig } from '@/components/ui/chart';
+import { LineChart as RechartsLineChart, CartesianGrid, XAxis, YAxis, Line, Tooltip } from 'recharts';
+
 
 type PriceData = {
   current: number;
@@ -36,6 +39,14 @@ type BinanceTicker = {
   price: string;
 }
 
+const chartConfig = {
+  price: {
+    label: "Price",
+    color: "hsl(var(--primary))",
+  },
+} satisfies ChartConfig;
+
+
 export function Dashboard() {
   const { toast } = useToast();
   const [prices, setPrices] = useState<Record<string, PriceData>>({});
@@ -43,6 +54,7 @@ export function Dashboard() {
   const [threshold, setThreshold] = useState(2.0);
   const [summary, setSummary] = useState<Record<string, { loading: boolean; text: string }>>({});
   const [selectedAlertSymbol, setSelectedAlertSymbol] = useState('all');
+  const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [selectedSummarySymbol, setSelectedSummarySymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false)
 
@@ -153,6 +165,24 @@ export function Dashboard() {
     return (alerts[selectedAlertSymbol] || []).map(alert => ({...alert, symbol: selectedAlertSymbol}));
   }, [alerts, selectedAlertSymbol]);
 
+  const chartData = useMemo(() => {
+    const symbolAlerts = alerts[selectedChartSymbol] || [];
+    if (symbolAlerts.length < 2) return [];
+  
+    // Create a flat list of prices with timestamps
+    const pricePoints = symbolAlerts
+      .flatMap(alert => [
+        { time: alert.time, price: alert.old },
+        { time: alert.time, price: alert.new }
+      ])
+      .sort((a, b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime());
+
+    // Deduplicate points with the same timestamp, keeping the last one
+    const uniquePricePoints = Array.from(new Map(pricePoints.map(p => [p.time, p])).values());
+    
+    return uniquePricePoints;
+  }, [alerts, selectedChartSymbol]);
+
   return (
       <div className="flex flex-col min-h-screen bg-background font-body p-4 sm:p-6 lg:p-8">
         <header className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
@@ -218,8 +248,9 @@ export function Dashboard() {
 
           <div className="lg:col-span-1">
             <Tabs defaultValue="alerts" className="h-full flex flex-col">
-              <TabsList className="grid w-full grid-cols-2">
+              <TabsList className="grid w-full grid-cols-3">
                 <TabsTrigger value="alerts">Alerts</TabsTrigger>
+                <TabsTrigger value="chart">Chart</TabsTrigger>
                 <TabsTrigger value="summary">AI Summary</TabsTrigger>
               </TabsList>
               <TabsContent value="alerts" className="flex-grow">
@@ -269,6 +300,62 @@ export function Dashboard() {
                         )}
                       </div>
                     </ScrollArea>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+               <TabsContent value="chart" className="flex-grow">
+                <Card className="h-full">
+                   <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <LineChart className="h-5 w-5 text-primary" />
+                      Price History
+                    </CardTitle>
+                    <CardDescription>
+                      Historical price chart based on triggered alerts for a symbol.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                     <Select value={selectedChartSymbol} onValueChange={setSelectedChartSymbol}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select a symbol" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {SYMBOLS_TO_WATCH.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    {chartData.length > 1 ? (
+                      <ChartContainer config={chartConfig} className="h-[250px] w-full">
+                        <RechartsLineChart data={chartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                          <XAxis 
+                            dataKey="time" 
+                            tickLine={false}
+                            axisLine={false}
+                            tickMargin={8}
+                            tickFormatter={(value) => value}
+                           />
+                          <YAxis 
+                            domain={['dataMin', 'dataMax']}
+                            tickLine={false}
+                            axisLine={false}
+                            tickMargin={8}
+                            tickFormatter={(value: number) => `$${value.toFixed(3)}`}
+                          />
+                          <Tooltip 
+                            cursor={{stroke: 'hsl(var(--border))', strokeWidth: 2, strokeDasharray: "3 3"}}
+                            content={<ChartTooltipContent 
+                              formatter={(value) => `$${(value as number).toFixed(4)}`}
+                              labelFormatter={(label) => `Time: ${label}`}
+                            />} 
+                           />
+                          <Line type="monotone" dataKey="price" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} />
+                        </RechartsLineChart>
+                      </ChartContainer>
+                    ) : (
+                      <div className="text-center text-sm text-muted-foreground py-10">
+                        Not enough data to display chart. At least 2 alerts are needed.
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               </TabsContent>
@@ -323,5 +410,3 @@ export function Dashboard() {
       </div>
   );
 }
-
-    
