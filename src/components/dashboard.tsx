@@ -50,7 +50,7 @@ export function Dashboard() {
   const { toast } = useToast();
   const [prices, setPrices] = useState<Record<string, PriceData>>({});
   const [alerts, setAlerts] = useState<Record<string, Alert[]>>({});
-  const [threshold, setThreshold] = useState(2.0);
+  const [threshold, setThreshold] = useState(0.5);
   const [summary, setSummary] = useState<Record<string, { loading: boolean; text: string }>>({});
   const [selectedAlertSymbol, setSelectedAlertSymbol] = useState('all');
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
@@ -391,5 +391,6 @@ export function Dashboard() {
         </main>
       </div>
   );
+    
     
     
