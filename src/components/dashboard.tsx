@@ -34,10 +34,17 @@ type Alert = {
   time: string;
 };
 
-type BinanceTicker = {
-  symbol: string;
-  price: string;
-}
+type KucoinTickerResponse = {
+    code: string;
+    data: {
+        time: number;
+        ticker: {
+            symbol: string;
+            last: string;
+        }[];
+    };
+};
+
 
 const chartConfig = {
   price: {
@@ -60,18 +67,23 @@ export function Dashboard() {
 
   const fetchPrices = useCallback(async () => {
     try {
-      const response = await fetch('https://fapi.binance.com/fapi/v1/ticker/price');
+      const symbolsToFetch = SYMBOLS_TO_WATCH.map(s => s.replace('.P', '-PERP')).join(',');
+      const response = await fetch(`https://api-futures.kucoin.com/api/v1/ticker?symbol=${symbolsToFetch}`);
       if (!response.ok) {
-        throw new Error('Failed to fetch prices from Binance API');
+        throw new Error('Failed to fetch prices from KuCoin API');
       }
-      const data: BinanceTicker[] = await response.json();
+      const data: KucoinTickerResponse = await response.json();
+
+      if (data.code !== '200000') {
+        throw new Error('KuCoin API returned an error');
+      }
       
       let alertTriggered = false;
       const newAlerts: Record<string, Alert[]> = {};
 
       setPrices(prevPrices => {
         const newPricesState: Record<string, PriceData> = {};
-        const priceMap = new Map(data.map(ticker => [ticker.symbol, parseFloat(ticker.price)]));
+        const priceMap = new Map(data.data.ticker.map(ticker => [ticker.symbol.replace('-PERP', '.P'), parseFloat(ticker.last)]));
 
         SYMBOLS_TO_WATCH.forEach(symbol => {
           const newPrice = priceMap.get(symbol);
@@ -123,7 +135,7 @@ export function Dashboard() {
       console.error(error);
       toast({
         title: "Error Fetching Prices",
-        description: "Could not fetch live data from Binance.",
+        description: "Could not fetch live data from KuCoin.",
         variant: "destructive"
       });
     }
@@ -141,7 +153,7 @@ export function Dashboard() {
 
     const interval = setInterval(() => {
         fetchPrices();
-    }, 5000); // Fetch every 5 seconds, as Binance API has rate limits
+    }, 5000); // Fetch every 5 seconds
 
     return () => clearInterval(interval);
   }, [fetchPrices, isClient]);
@@ -227,7 +239,7 @@ export function Dashboard() {
             <Card className="h-full">
               <CardHeader>
                 <CardTitle>Live Prices</CardTitle>
-                <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols. Updates from Binance.</CardDescription>
+                <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols. Updates from KuCoin.</CardDescription>
               </CardHeader>
               <CardContent>
                 <ScrollArea className="h-[calc(100vh-280px)]">
@@ -422,3 +434,5 @@ export function Dashboard() {
       </div>
   );
 }
+
+    
