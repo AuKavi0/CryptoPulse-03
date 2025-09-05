@@ -39,16 +39,21 @@ export function Dashboard() {
   const [summary, setSummary] = useState<Record<string, { loading: boolean; text: string }>>({});
   const [selectedAlertSymbol, setSelectedAlertSymbol] = useState('all');
   const [selectedSummarySymbol, setSelectedSummarySymbol] = useState(SYMBOLS_TO_WATCH[0]);
+  const [isClient, setIsClient] = useState(false)
 
   useEffect(() => {
-    // Initialize prices
+    setIsClient(true)
+    // Initialize prices on client
     const initialPrices: Record<string, PriceData> = {};
     SYMBOLS_TO_WATCH.forEach(symbol => {
       const startPrice = 100 + Math.random() * 50000;
       initialPrices[symbol] = { current: startPrice, previous: startPrice, change: 0 };
     });
     setPrices(initialPrices);
+  }, []);
 
+  useEffect(() => {
+    if (!isClient) return;
     // Simulate price updates
     const interval = setInterval(() => {
       setPrices(currentPrices => {
@@ -58,11 +63,12 @@ export function Dashboard() {
 
         SYMBOLS_TO_WATCH.forEach(symbol => {
           const oldPriceData = newPrices[symbol];
+          if (!oldPriceData) return;
           const volatility = 0.05;
           const changePercent = 2 * volatility * Math.random() - volatility;
           const newPrice = oldPriceData.current * (1 + changePercent);
           
-          const priceChangeFromPrevious = ((newPrice - oldPriceData.previous) / oldPriceData.previous) * 100;
+          const priceChangeFromPrevious = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
 
           newPrices[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChangeFromPrevious };
           
@@ -97,7 +103,7 @@ export function Dashboard() {
     }, 2000);
 
     return () => clearInterval(interval);
-  }, [threshold, toast]);
+  }, [threshold, toast, alerts, isClient]);
 
   const handleSummarize = async () => {
     if (!selectedSummarySymbol || !alerts[selectedSummarySymbol] || alerts[selectedSummarySymbol].length === 0) {
