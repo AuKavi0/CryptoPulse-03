@@ -34,16 +34,10 @@ type Alert = {
   time: string;
 };
 
-type KucoinTickerResponse = {
-    code: string;
-    data: {
-        time: number;
-        ticker: {
-            symbol: string;
-            last: string;
-        }[];
-    };
-};
+type BinanceTickerResponse = {
+    symbol: string;
+    price: string;
+}[];
 
 
 const chartConfig = {
@@ -67,23 +61,19 @@ export function Dashboard() {
 
   const fetchPrices = useCallback(async () => {
     try {
-      const symbolsToFetch = SYMBOLS_TO_WATCH.map(s => s.replace('.P', '-PERP')).join(',');
-      const response = await fetch(`https://api-futures.kucoin.com/api/v1/ticker?symbol=${symbolsToFetch}`);
+      const symbolsParam = JSON.stringify(SYMBOLS_TO_WATCH.map(s => s.replace('.P', '')));
+      const response = await fetch(`https://fapi.binance.com/fapi/v1/ticker/price?symbols=${symbolsParam}`);
       if (!response.ok) {
-        throw new Error('Failed to fetch prices from KuCoin API');
+        throw new Error('Failed to fetch prices from Binance API');
       }
-      const data: KucoinTickerResponse = await response.json();
-
-      if (data.code !== '200000') {
-        throw new Error('KuCoin API returned an error');
-      }
+      const data: BinanceTickerResponse = await response.json();
       
       let alertTriggered = false;
       const newAlerts: Record<string, Alert[]> = {};
 
       setPrices(prevPrices => {
         const newPricesState: Record<string, PriceData> = {};
-        const priceMap = new Map(data.data.ticker.map(ticker => [ticker.symbol.replace('-PERP', '.P'), parseFloat(ticker.last)]));
+        const priceMap = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
 
         SYMBOLS_TO_WATCH.forEach(symbol => {
           const newPrice = priceMap.get(symbol);
@@ -135,7 +125,7 @@ export function Dashboard() {
       console.error(error);
       toast({
         title: "Error Fetching Prices",
-        description: "Could not fetch live data from KuCoin.",
+        description: "Could not fetch live data from Binance.",
         variant: "destructive"
       });
     }
@@ -348,7 +338,7 @@ export function Dashboard() {
                     <Card className="h-full">
                         <CardHeader>
                             <CardTitle>Live Prices</CardTitle>
-                            <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols from KuCoin.</CardDescription>
+                            <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols from Binance.</CardDescription>
                         </CardHeader>
                         <CardContent className="h-[calc(100vh-380px)] p-0">
                             <ScrollArea className="h-full">
