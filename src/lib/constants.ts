@@ -14,5 +14,11 @@ export const SYMBOLS_TO_WATCH = [
     "MATICUSDT.P",
     "TRXUSDT.P",
     "LTCUSDT.P",
-    "BCHUSDT.P"
+    "BCHUSDT.P",
+    "1000SHIBUSDT.P",
+    "UNIUSDT.P",
+    "ETCUSDT.P",
+    "NEARUSDT.P",
+    "ATOMUSDT.P",
+    "OPUSDT.P"
 ];
