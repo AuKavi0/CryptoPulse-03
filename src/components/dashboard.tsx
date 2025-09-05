@@ -66,46 +66,57 @@ export function Dashboard() {
       }
       const data: BinanceTicker[] = await response.json();
       
-      const newPrices: Record<string, PriceData> = {};
-      const updatedAlerts = { ...alerts };
       let alertTriggered = false;
+      const newAlerts: Record<string, Alert[]> = {};
 
-      const priceMap = new Map(data.map(ticker => [ticker.symbol, parseFloat(ticker.price)]));
+      setPrices(prevPrices => {
+        const newPricesState: Record<string, PriceData> = {};
+        const priceMap = new Map(data.map(ticker => [ticker.symbol, parseFloat(ticker.price)]));
 
-      SYMBOLS_TO_WATCH.forEach(symbol => {
-        const newPrice = priceMap.get(symbol);
-        if (newPrice !== undefined) {
-          const oldPriceData = prices[symbol] || { current: newPrice, previous: newPrice, change: 0 };
-          const priceChangeFromPrevious = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
-          
-          newPrices[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChangeFromPrevious };
-
-          if (Math.abs(priceChangeFromPrevious) >= threshold && oldPriceData.current !== newPrice) {
-            const newAlert: Alert = {
-              percent: priceChangeFromPrevious,
-              old: oldPriceData.current,
-              new: newPrice,
-              time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-            };
+        SYMBOLS_TO_WATCH.forEach(symbol => {
+          const newPrice = priceMap.get(symbol);
+          if (newPrice !== undefined) {
+            const oldPriceData = prevPrices[symbol] || { current: newPrice, previous: newPrice, change: 0 };
+            const priceChangeFromPrevious = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
             
+            newPricesState[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChangeFromPrevious };
+
+            if (Math.abs(priceChangeFromPrevious) >= threshold && oldPriceData.current !== newPrice) {
+              const newAlert: Alert = {
+                percent: priceChangeFromPrevious,
+                old: oldPriceData.current,
+                new: newPrice,
+                time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+              };
+              
+              if (!newAlerts[symbol]) {
+                newAlerts[symbol] = [];
+              }
+              newAlerts[symbol].unshift(newAlert);
+              alertTriggered = true;
+              
+              toast({
+                title: `🚨 Price Alert: ${symbol}`,
+                description: `Change of ${priceChangeFromPrevious.toFixed(2)}% detected.`,
+                variant: "default",
+              });
+            }
+          }
+        });
+        return newPricesState;
+      });
+
+      if(alertTriggered) {
+        setAlerts(prevAlerts => {
+          const updatedAlerts = {...prevAlerts};
+          for (const symbol in newAlerts) {
             if (!updatedAlerts[symbol]) {
               updatedAlerts[symbol] = [];
             }
-            updatedAlerts[symbol].unshift(newAlert);
-            alertTriggered = true;
-            
-            toast({
-              title: `🚨 Price Alert: ${symbol}`,
-              description: `Change of ${priceChangeFromPrevious.toFixed(2)}% detected.`,
-              variant: "default",
-            });
+            updatedAlerts[symbol].unshift(...newAlerts[symbol]);
           }
-        }
-      });
-      
-      setPrices(prevPrices => ({...prevPrices, ...newPrices}));
-      if(alertTriggered) {
-        setAlerts(updatedAlerts);
+          return updatedAlerts;
+        });
       }
 
     } catch (error) {
@@ -116,16 +127,17 @@ export function Dashboard() {
         variant: "destructive"
       });
     }
-  }, [prices, alerts, threshold, toast]);
+  }, [threshold, toast]);
 
 
   useEffect(() => {
     setIsClient(true)
-    fetchPrices();
   }, []);
 
   useEffect(() => {
     if (!isClient) return;
+    
+    fetchPrices(); // Initial fetch
 
     const interval = setInterval(() => {
         fetchPrices();
