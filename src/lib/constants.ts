@@ -213,7 +213,6 @@ export const SYMBOLS_TO_WATCH = [
     "IOSTUSDT.P",
     "IOTAUSDT.P",
     "IOTXUSDT.P",
-    "IOUSDT.P",
     "IPUSDT.P",
     "JASMYUSDT.P",
     "JELLYJELLYUSDT.P",
