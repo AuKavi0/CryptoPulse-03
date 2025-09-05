@@ -66,7 +66,6 @@ export function Dashboard() {
       }
       const data: BinanceTickerResponse = await response.json();
       
-      let alertTriggered = false;
       const newAlerts: Record<string, Alert[]> = {};
 
       setPrices(prevPrices => {
@@ -77,33 +76,38 @@ export function Dashboard() {
           const newPrice = priceMap.get(symbol);
           if (newPrice !== undefined) {
             const oldPriceData = prevPrices[symbol] || { current: newPrice, previous: newPrice, change: 0 };
-            const priceChangeFromPrevious = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
             
-            newPricesState[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChangeFromPrevious };
+            // Only proceed if there's an actual price change
+            if (oldPriceData.current !== newPrice) {
+              const priceChangeFromPrevious = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
+              newPricesState[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChangeFromPrevious };
 
-            if (Math.abs(priceChangeFromPrevious) >= threshold && oldPriceData.current !== newPrice) {
-              const newAlert: Alert = {
-                percent: priceChangeFromPrevious,
-                old: oldPriceData.current,
-                new: newPrice,
-                time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-              };
-              
-              if (!newAlerts[symbol]) {
-                newAlerts[symbol] = [];
+              if (Math.abs(priceChangeFromPrevious) >= threshold) {
+                const newAlert: Alert = {
+                  percent: priceChangeFromPrevious,
+                  old: oldPriceData.current,
+                  new: newPrice,
+                  time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                };
+                
+                if (!newAlerts[symbol]) {
+                  newAlerts[symbol] = [];
+                }
+                newAlerts[symbol].unshift(newAlert);
               }
-              newAlerts[symbol].unshift(newAlert);
-              alertTriggered = true;
+            } else {
+              // If no price change, carry over the old state
+              newPricesState[symbol] = oldPriceData;
             }
           }
         });
         return newPricesState;
       });
 
-      if(alertTriggered) {
-        const newAlertEntries = Object.entries(newAlerts);
-        newAlertEntries.forEach(([symbol, alerts]) => {
-            alerts.forEach(alert => {
+      const hasNewAlerts = Object.keys(newAlerts).length > 0;
+      if(hasNewAlerts) {
+        Object.entries(newAlerts).forEach(([symbol, symbolAlerts]) => {
+            symbolAlerts.forEach(alert => {
                 toast({
                     title: `🚨 Price Alert: ${symbol}`,
                     description: `Change of ${alert.percent.toFixed(2)}% detected.`,
@@ -135,8 +139,9 @@ export function Dashboard() {
   useEffect(() => {
     if (!isClient) return;
     
-    fetchPrices();
     const interval = setInterval(fetchPrices, 5000);
+    // Initial fetch
+    fetchPrices();
 
     return () => clearInterval(interval);
   }, [fetchPrices, isClient]);
@@ -160,6 +165,7 @@ export function Dashboard() {
       });
       setSummary(prev => ({ ...prev, [selectedSummarySymbol]: { loading: false, text: summaryText } }));
     } catch (error) {
+      console.error("Error generating summary:", error);
       setSummary(prev => ({ ...prev, [selectedSummarySymbol]: { loading: false, text: 'Failed to generate summary.' } }));
     }
   };
@@ -393,4 +399,6 @@ export function Dashboard() {
   );
     
     
+    
+
     
