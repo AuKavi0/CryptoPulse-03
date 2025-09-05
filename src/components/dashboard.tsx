@@ -256,7 +256,7 @@ export function Dashboard() {
                                 <Skeleton className="h-4 w-3/4" />
                             </div>
                         ) : summary[selectedSummarySymbol]?.text ? (
-                            <div className="text-sm prose prose-sm prose-invert max-w-none">
+                            <div className="text-sm prose prose-sm max-w-none">
                                 <p>{summary[selectedSummarySymbol].text}</p>
                             </div>
                         ) : (
@@ -349,7 +349,7 @@ export function Dashboard() {
                                                 <CardTitle className="text-lg">{symbol.replace('.P', '')}</CardTitle>
                                                 <span className={cn(
                                                     "text-xs flex items-center",
-                                                    (prices[symbol]?.change || 0) > 0 ? 'text-green-400' : (prices[symbol]?.change || 0) < 0 ? 'text-red-400' : 'text-muted-foreground'
+                                                    (prices[symbol]?.change || 0) > 0 ? 'text-green-500' : (prices[symbol]?.change || 0) < 0 ? 'text-red-500' : 'text-muted-foreground'
                                                 )}>
                                                     {(prices[symbol]?.change || 0) > 0 ? <ArrowUp className="h-3 w-3 mr-1" /> : (prices[symbol]?.change || 0) < 0 ? <ArrowDown className="h-3 w-3 mr-1" /> : null}
                                                     {(prices[symbol]?.change || 0).toFixed(2)}%
@@ -399,13 +399,13 @@ export function Dashboard() {
                                         <div className="space-y-4">
                                             {filteredAlerts.map((alert, index) => (
                                                 <div key={index} className="flex items-start gap-4">
-                                                    <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", alert.percent > 0 ? "bg-green-500/20 text-green-400" : "bg-red-500/20 text-red-400")}>
+                                                    <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", alert.percent > 0 ? "bg-green-100 text-green-600" : "bg-red-100 text-red-600")}>
                                                         {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
                                                     </span>
                                                     <div className="flex-grow">
                                                         <p className="font-semibold">{alert.symbol.replace('.P','')} <span className="font-normal text-muted-foreground">({alert.time})</span></p>
                                                         <p className="text-sm">
-                                                            Change: <span className={cn("font-bold", alert.percent > 0 ? "text-green-400" : "text-red-400")}>{alert.percent.toFixed(2)}%</span>
+                                                            Change: <span className={cn("font-bold", alert.percent > 0 ? "text-green-600" : "text-red-600")}>{alert.percent.toFixed(2)}%</span>
                                                         </p>
                                                         <p className="text-xs text-muted-foreground">
                                                             ${alert.old.toFixed(4)} → ${alert.new.toFixed(4)}
