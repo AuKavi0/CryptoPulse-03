@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { SYMBOLS_TO_WATCH } from "@/lib/constants";
 import { getSummary } from "@/app/actions";
 
@@ -31,6 +31,11 @@ type Alert = {
   time: string;
 };
 
+type BinanceTicker = {
+  symbol: string;
+  price: string;
+}
+
 export function Dashboard() {
   const { toast } = useToast();
   const [prices, setPrices] = useState<Record<string, PriceData>>({});
@@ -41,38 +46,29 @@ export function Dashboard() {
   const [selectedSummarySymbol, setSelectedSummarySymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false)
 
-  useEffect(() => {
-    setIsClient(true)
-    // Initialize prices on client
-    const initialPrices: Record<string, PriceData> = {};
-    SYMBOLS_TO_WATCH.forEach(symbol => {
-      const startPrice = 100 + Math.random() * 50000;
-      initialPrices[symbol] = { current: startPrice, previous: startPrice, change: 0 };
-    });
-    setPrices(initialPrices);
-  }, []);
+  const fetchPrices = useCallback(async () => {
+    try {
+      const response = await fetch('https://fapi.binance.com/fapi/v1/ticker/price');
+      if (!response.ok) {
+        throw new Error('Failed to fetch prices from Binance API');
+      }
+      const data: BinanceTicker[] = await response.json();
+      
+      const newPrices: Record<string, PriceData> = {};
+      const updatedAlerts = { ...alerts };
+      let alertTriggered = false;
 
-  useEffect(() => {
-    if (!isClient) return;
-    // Simulate price updates
-    const interval = setInterval(() => {
-      setPrices(currentPrices => {
-        const newPrices = { ...currentPrices };
-        const updatedAlerts = { ...alerts };
-        let alertTriggered = false;
+      const priceMap = new Map(data.map(ticker => [ticker.symbol, parseFloat(ticker.price)]));
 
-        SYMBOLS_TO_WATCH.forEach(symbol => {
-          const oldPriceData = newPrices[symbol];
-          if (!oldPriceData) return;
-          const volatility = 0.05;
-          const changePercent = 2 * volatility * Math.random() - volatility;
-          const newPrice = oldPriceData.current * (1 + changePercent);
-          
+      SYMBOLS_TO_WATCH.forEach(symbol => {
+        const newPrice = priceMap.get(symbol);
+        if (newPrice !== undefined) {
+          const oldPriceData = prices[symbol] || { current: newPrice, previous: newPrice, change: 0 };
           const priceChangeFromPrevious = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
-
-          newPrices[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChangeFromPrevious };
           
-          if (Math.abs(priceChangeFromPrevious) >= threshold) {
+          newPrices[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChangeFromPrevious };
+
+          if (Math.abs(priceChangeFromPrevious) >= threshold && oldPriceData.current !== newPrice) {
             const newAlert: Alert = {
               percent: priceChangeFromPrevious,
               old: oldPriceData.current,
@@ -92,18 +88,39 @@ export function Dashboard() {
               variant: "default",
             });
           }
-        });
-        
-        if(alertTriggered) {
-          setAlerts(updatedAlerts);
         }
-
-        return newPrices;
       });
-    }, 2000);
+      
+      setPrices(prevPrices => ({...prevPrices, ...newPrices}));
+      if(alertTriggered) {
+        setAlerts(updatedAlerts);
+      }
+
+    } catch (error) {
+      console.error(error);
+      toast({
+        title: "Error Fetching Prices",
+        description: "Could not fetch live data from Binance.",
+        variant: "destructive"
+      });
+    }
+  }, [prices, alerts, threshold, toast]);
+
+
+  useEffect(() => {
+    setIsClient(true)
+    fetchPrices();
+  }, []);
+
+  useEffect(() => {
+    if (!isClient) return;
+
+    const interval = setInterval(() => {
+        fetchPrices();
+    }, 5000); // Fetch every 5 seconds, as Binance API has rate limits
 
     return () => clearInterval(interval);
-  }, [threshold, toast, alerts, isClient]);
+  }, [fetchPrices, isClient]);
 
   const handleSummarize = async () => {
     if (!selectedSummarySymbol || !alerts[selectedSummarySymbol] || alerts[selectedSummarySymbol].length === 0) {
@@ -153,7 +170,7 @@ export function Dashboard() {
             <CardContent className="p-4 pt-0">
               <Slider
                 id="threshold-slider"
-                min={0.5}
+                min={0.1}
                 max={10}
                 step={0.1}
                 value={[threshold]}
@@ -168,7 +185,7 @@ export function Dashboard() {
             <Card className="h-full">
               <CardHeader>
                 <CardTitle>Live Prices</CardTitle>
-                <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols. Updates every 2 seconds.</CardDescription>
+                <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols. Updates from Binance.</CardDescription>
               </CardHeader>
               <CardContent>
                 <ScrollArea className="h-[calc(100vh-280px)]">
@@ -181,7 +198,7 @@ export function Dashboard() {
                         </CardHeader>
                         <CardContent>
                           <div className="text-2xl font-bold">
-                            ${prices[symbol]?.current.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
+                            ${prices[symbol]?.current.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '...'}
                           </div>
                           <p className={cn(
                             "text-xs text-muted-foreground flex items-center",
@@ -306,3 +323,5 @@ export function Dashboard() {
       </div>
   );
 }
+
+    
