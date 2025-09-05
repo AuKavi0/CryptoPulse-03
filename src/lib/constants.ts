@@ -7,7 +7,7 @@ export const SYMBOLS_TO_WATCH = [
     "WIFUSDT.P", 
     "BNBUSDT.P", 
     "XRPUSDT.P", 
-    "ADAUSDT.P", G
+    "ADAUSDT.P",
     "AVAXUSDT.P", 
     "LINKUSDT.P", 
     "DOTUSDT.P",
