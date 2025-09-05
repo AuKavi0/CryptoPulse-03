@@ -48,8 +48,7 @@ const chartConfig = {
 export function Dashboard() {
   const { toast } = useToast();
   const [prices, setPrices] = useState<Record<string, PriceData>>({});
-  const pricesRef = useRef(prices);
-  pricesRef.current = prices;
+  const pricesRef = useRef<Record<string, PriceData>>(prices);
 
   const [alerts, setAlerts] = useState<Record<string, Alert[]>>({});
   const [threshold, setThreshold] = useState(0.5);
@@ -58,8 +57,12 @@ export function Dashboard() {
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [selectedSummarySymbol, setSelectedSummarySymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
-  const [activeTab, setActiveTab] = useState('summary');
+  const [activeTab, setActiveTab] = useState('next-summary');
   
+  useEffect(() => {
+    pricesRef.current = prices;
+  }, [prices]);
+
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
     const priceMap = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
     const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
@@ -108,17 +111,9 @@ export function Dashboard() {
             });
             return updatedAlerts;
         });
-
-        newGeneratedAlerts.forEach(({symbol, alert}) => {
-            toast({
-              title: `🚨 Price Alert: ${symbol}`,
-              description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-              variant: "default",
-              onClick: () => setActiveTab('alerts'),
-            });
-        });
     }
-  }, [threshold, toast]);
+     return newGeneratedAlerts;
+  }, [threshold]);
 
   const fetchPrices = useCallback(async () => {
     try {
@@ -128,7 +123,7 @@ export function Dashboard() {
         throw new Error('Failed to fetch prices from Binance API');
       }
       const data: BinanceTickerResponse = await response.json();
-      processPriceData(data);
+      return processPriceData(data);
     } catch (error) {
       console.error(error);
       toast({
@@ -136,6 +131,7 @@ export function Dashboard() {
         description: "Could not fetch data from Binance API.",
         variant: "destructive",
       });
+      return [];
     }
   }, [processPriceData, toast]);
   
@@ -145,13 +141,27 @@ export function Dashboard() {
 
   useEffect(() => {
     if (!isClient) return;
+
+    const performFetch = async () => {
+        const newAlerts = await fetchPrices();
+        if (newAlerts && newAlerts.length > 0) {
+            newAlerts.forEach(({symbol, alert}) => {
+                toast({
+                  title: `🚨 Price Alert: ${symbol}`,
+                  description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+                  variant: "default",
+                  onClick: () => setActiveTab('alerts'),
+                });
+            });
+        }
+    };
     
     // Initial fetch
-    fetchPrices();
-    const interval = setInterval(fetchPrices, 5000);
+    performFetch();
+    const interval = setInterval(performFetch, 5000);
 
     return () => clearInterval(interval);
-  }, [fetchPrices, isClient]);
+  }, [fetchPrices, isClient, toast]);
 
   const handleSummarize = async () => {
     if (!selectedSummarySymbol || !alerts[selectedSummarySymbol] || alerts[selectedSummarySymbol].length === 0) {
@@ -404,4 +414,5 @@ export function Dashboard() {
         </main>
       </div>
   );
-}
+
+    
