@@ -57,6 +57,8 @@ export function Dashboard() {
   const [selectedSummarySymbol, setSelectedSummarySymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('summary');
+  const [newAlertsForToast, setNewAlertsForToast] = useState<{ symbol: string; alert: Alert }[]>([]);
+
 
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
     setPrices(currentPrices => {
@@ -101,20 +103,12 @@ export function Dashboard() {
           });
           return updatedAlerts;
         });
-  
-        newAlerts.forEach(({ symbol, alert }) => {
-          toast({
-            title: `🚨 Price Alert: ${symbol}`,
-            description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-            variant: "default",
-            onClick: () => setActiveTab('alerts'),
-          });
-        });
+        setNewAlertsForToast(newAlerts);
       }
   
       return {...currentPrices, ...nextPrices};
     });
-  }, [threshold, toast]);
+  }, [threshold]);
   
   const fetchPrices = useCallback(async () => {
     try {
@@ -138,6 +132,21 @@ export function Dashboard() {
   useEffect(() => {
     setIsClient(true);
   }, []);
+  
+  useEffect(() => {
+    if (newAlertsForToast.length > 0) {
+      newAlertsForToast.forEach(({ symbol, alert }) => {
+        toast({
+          title: `🚨 Price Alert: ${symbol}`,
+          description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+          variant: "default",
+          onClick: () => setActiveTab('alerts'),
+        });
+      });
+      setNewAlertsForToast([]); // Clear after showing
+    }
+  }, [newAlertsForToast, toast]);
+
 
   useEffect(() => {
     if (!isClient) return;
@@ -402,5 +411,6 @@ export function Dashboard() {
   );
 }
 
+    
     
     
