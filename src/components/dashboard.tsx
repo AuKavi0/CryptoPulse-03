@@ -57,48 +57,45 @@ export function Dashboard() {
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [selectedSummarySymbol, setSelectedSummarySymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
-  const [activeTab, setActiveTab] = useState('next-summary');
+  const [activeTab, setActiveTab] = useState('summary');
   
   useEffect(() => {
     pricesRef.current = prices;
   }, [prices]);
 
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
-    const priceMap = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
+    const newPriceData = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
     const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
-    const currentPrices = pricesRef.current;
-    const nextPrices: Record<string, PriceData> = {};
+    const nextPrices: Record<string, PriceData> = { ...pricesRef.current };
 
     SYMBOLS_TO_WATCH.forEach(symbol => {
-        const newPrice = priceMap.get(symbol);
+        const newPrice = newPriceData.get(symbol);
         if (newPrice !== undefined) {
-            const oldPriceData = currentPrices[symbol] || { current: newPrice, change: 0 };
-            const oldPrice = oldPriceData.current;
-
+            const oldPriceData = pricesRef.current[symbol];
+            const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
+            
             if (oldPrice !== newPrice) {
                 const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
                 nextPrices[symbol] = { current: newPrice, change: priceChange };
 
-                if (Math.abs(priceChange) >= threshold) {
+                if (Math.abs(priceChange) >= threshold && oldPriceData) { // only alert if there was a previous price
                     const newAlert = {
                         percent: priceChange,
                         old: oldPrice,
                         new: newPrice,
-                        time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                        time: new Date().toLocaleTimeString('en-US', { hour12: true, hour: 'numeric', minute: '2-digit', second: '2-digit' }),
                     };
                     newGeneratedAlerts.push({ symbol, alert: newAlert });
                 }
-            } else {
+            } else if (oldPriceData) {
                 nextPrices[symbol] = oldPriceData;
-            }
-        } else {
-            if (currentPrices[symbol]) {
-                nextPrices[symbol] = currentPrices[symbol];
+            } else {
+                nextPrices[symbol] = { current: newPrice, change: 0 };
             }
         }
     });
 
-    setPrices(prevPrices => ({ ...prevPrices, ...nextPrices }));
+    setPrices(nextPrices);
 
     if (newGeneratedAlerts.length > 0) {
         setAlerts(prevAlerts => {
@@ -156,7 +153,6 @@ export function Dashboard() {
         }
     };
     
-    // Initial fetch
     performFetch();
     const interval = setInterval(performFetch, 5000);
 
@@ -209,7 +205,11 @@ export function Dashboard() {
       ])
       .sort((a, b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime());
 
-    return Array.from(new Map(pricePoints.map(p => [p.time, p])).values());
+    // De-duplicate points with the same time, keeping the last one
+    const uniquePricePoints = Array.from(new Map(pricePoints.map(p => [p.time, p])).values());
+
+    return uniquePricePoints;
+
   }, [alerts, selectedChartSymbol]);
 
   return (
@@ -265,7 +265,7 @@ export function Dashboard() {
                                             </CardHeader>
                                             <CardContent>
                                                 <div className="text-xl font-bold">
-                                                    ${prices[symbol]?.current.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) || <Skeleton className="h-6 w-24" />}
+                                                    {prices[symbol]?.current ? `$${prices[symbol]?.current.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : <Skeleton className="h-6 w-24" />}
                                                 </div>
                                             </CardContent>
                                         </Card>
