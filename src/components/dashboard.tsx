@@ -58,64 +58,62 @@ export function Dashboard() {
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('summary');
 
-  const processPriceData = useCallback((data: BinanceTickerResponse) => {
-    setPrices(prevPrices => {
-      const priceMap = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
-      const nextPrices = { ...prevPrices };
-      const newAlerts: { symbol: string; alert: Alert }[] = [];
+  const processPriceData = useCallback((data: BinanceTickerResponse, currentPrices: Record<string, PriceData>) => {
+    const priceMap = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
+    const nextPrices: Record<string, PriceData> = {};
+    const newAlerts: { symbol: string; alert: Alert }[] = [];
 
-      SYMBOLS_TO_WATCH.forEach(symbol => {
-        const newPrice = priceMap.get(symbol);
-        if (newPrice !== undefined) {
-          const oldPriceData = prevPrices[symbol] || { current: newPrice, previous: newPrice, change: 0 };
+    SYMBOLS_TO_WATCH.forEach(symbol => {
+      const newPrice = priceMap.get(symbol);
+      if (newPrice !== undefined) {
+        const oldPriceData = currentPrices[symbol] || { current: newPrice, previous: newPrice, change: 0 };
+        
+        if (oldPriceData.current !== newPrice) {
+          const priceChange = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
+          nextPrices[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChange };
           
-          if (oldPriceData.current !== newPrice) {
-            const priceChange = ((newPrice - oldPriceData.current) / oldPriceData.current) * 100;
-            nextPrices[symbol] = { current: newPrice, previous: oldPriceData.current, change: priceChange };
-            
-            if (Math.abs(priceChange) >= threshold) {
-              newAlerts.push({
-                symbol,
-                alert: {
-                  percent: priceChange,
-                  old: oldPriceData.current,
-                  new: newPrice,
-                  time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-                }
-              });
-            }
-          } else {
-            nextPrices[symbol] = oldPriceData;
+          if (Math.abs(priceChange) >= threshold) {
+            newAlerts.push({
+              symbol,
+              alert: {
+                percent: priceChange,
+                old: oldPriceData.current,
+                new: newPrice,
+                time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+              }
+            });
           }
+        } else {
+          nextPrices[symbol] = oldPriceData;
         }
+      }
+    });
+
+    setPrices(current => ({...current, ...nextPrices}));
+
+    if (newAlerts.length > 0) {
+      setAlerts(prevAlerts => {
+        const updatedAlerts = { ...prevAlerts };
+        newAlerts.forEach(({ symbol, alert }) => {
+          if (!updatedAlerts[symbol]) {
+            updatedAlerts[symbol] = [];
+          }
+          updatedAlerts[symbol].unshift(alert);
+        });
+        return updatedAlerts;
       });
 
-      if (newAlerts.length > 0) {
-        setAlerts(prevAlerts => {
-          const updatedAlerts = { ...prevAlerts };
-          newAlerts.forEach(({ symbol, alert }) => {
-            if (!updatedAlerts[symbol]) {
-              updatedAlerts[symbol] = [];
-            }
-            updatedAlerts[symbol].unshift(alert);
-          });
-          return updatedAlerts;
+      newAlerts.forEach(({ symbol, alert }) => {
+        toast({
+          title: `🚨 Price Alert: ${symbol}`,
+          description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+          variant: "default",
+          onClick: () => setActiveTab('alerts'),
         });
-
-        newAlerts.forEach(({ symbol, alert }) => {
-          toast({
-            title: `🚨 Price Alert: ${symbol}`,
-            description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-            variant: "default",
-            onClick: () => setActiveTab('alerts'),
-          });
-        });
-      }
-
-      return nextPrices;
-    });
+      });
+    }
   }, [threshold, toast]);
-
+  
   const fetchPrices = useCallback(async () => {
     try {
       const symbolsParam = JSON.stringify(SYMBOLS_TO_WATCH.map(s => s.replace('.P', '')));
@@ -124,7 +122,10 @@ export function Dashboard() {
         throw new Error('Failed to fetch prices from Binance API');
       }
       const data: BinanceTickerResponse = await response.json();
-      processPriceData(data);
+      setPrices(currentPrices => {
+        processPriceData(data, currentPrices);
+        return currentPrices; // This updater doesn't change state directly anymore.
+      });
     } catch (error) {
       console.error(error);
       toast({
