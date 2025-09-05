@@ -66,6 +66,8 @@ export function Dashboard() {
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
     const newPriceData = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
     const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
+    
+    // Create a mutable copy of the current prices from the ref
     const nextPrices: Record<string, PriceData> = { ...pricesRef.current };
 
     SYMBOLS_TO_WATCH.forEach(symbol => {
@@ -76,9 +78,11 @@ export function Dashboard() {
             
             if (oldPrice !== newPrice) {
                 const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
+                
+                // Update the price for the current symbol
                 nextPrices[symbol] = { current: newPrice, change: priceChange };
 
-                if (Math.abs(priceChange) >= threshold && oldPriceData) { // only alert if there was a previous price
+                if (Math.abs(priceChange) >= threshold && oldPriceData) {
                     const newAlert = {
                         percent: priceChange,
                         old: oldPrice,
@@ -87,14 +91,17 @@ export function Dashboard() {
                     };
                     newGeneratedAlerts.push({ symbol, alert: newAlert });
                 }
-            } else if (oldPriceData) {
-                nextPrices[symbol] = oldPriceData;
-            } else {
+            } else if (!oldPriceData) {
+                // Initialize if it's the first time seeing the symbol
                 nextPrices[symbol] = { current: newPrice, change: 0 };
             }
         }
     });
 
+    // Update the ref immediately *before* setting state
+    pricesRef.current = nextPrices;
+    
+    // Now set the state for rendering
     setPrices(nextPrices);
 
     if (newGeneratedAlerts.length > 0) {
