@@ -56,6 +56,7 @@ export function Dashboard() {
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [selectedSummarySymbol, setSelectedSummarySymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
+  const [activeTab, setActiveTab] = useState('summary');
 
   const fetchPrices = useCallback(async () => {
     try {
@@ -112,6 +113,7 @@ export function Dashboard() {
                     title: `🚨 Price Alert: ${symbol}`,
                     description: `Change of ${alert.percent.toFixed(2)}% detected.`,
                     variant: "default",
+                    onClick: () => setActiveTab('alerts'),
                 });
             });
         });
@@ -260,7 +262,7 @@ export function Dashboard() {
                 </div>
 
                 <div className="lg:col-span-2 xl:col-span-3">
-                   <Tabs defaultValue="summary" className="w-full">
+                   <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                       <TabsList className="grid w-full grid-cols-3">
                         <TabsTrigger value="summary"><Bot className="mr-2 h-4 w-4" /> AI Summary</TabsTrigger>
                         <TabsTrigger value="chart"><LineChart className="mr-2 h-4 w-4" /> Price History</TabsTrigger>
