@@ -30,9 +30,7 @@ const SummarizeDailyPriceTrendsOutputSchema = z.object({
 export type SummarizeDailyPriceTrendsOutput = z.infer<typeof SummarizeDailyPriceTrendsOutputSchema>;
 
 export async function summarizeDailyPriceTrends(input: SummarizeDailyPriceTrendsInput): Promise<SummarizeDailyPriceTrendsOutput> {
-  // We need to validate the input here now.
-  const validatedInput = SummarizeDailyPriceTrendsInputSchema.parse(input);
-  return summarizeDailyPriceTrendsFlow(validatedInput);
+  return summarizeDailyPriceTrendsFlow(input);
 }
 
 const summarizeDailyPriceTrendsPrompt = ai.definePrompt({
