@@ -47,21 +47,25 @@ const summarizeDailyPriceTrendsFlow = ai.defineFlow(
 
     const { output } = await ai.generate({
       model: 'googleai/gemini-2.5-flash',
-      prompt: `You are an expert cryptocurrency analyst. Your job is to summarize the daily price trends for a given list of cryptocurrencies based on a list of price alerts.
+      prompt: `You are a cryptocurrency analyst. Your task is to provide a concise summary based *only* on the list of price alerts below.
 
-Analyze the following price alerts and provide a concise summary of the overall market trend, highlighting significant increases, decreases, volatility, and any correlated movements between symbols.
+      - Do not provide a general market overview.
+      - Focus exclusively on the data provided in the alerts.
+      - Highlight the most significant price increases and decreases.
+      - Mention the symbols that were most volatile.
+      - Your summary should be a single, easy-to-read paragraph.
 
-Price Alerts:
-{{#each alerts}}
-- Symbol: {{symbol}}, Time: {{time}}, Change: {{percent}}%, Old Price: {{old}}, New Price: {{new}}
-{{/each}}
+      Price Alerts:
+      {{#each alerts}}
+      - Symbol: {{symbol}}, Time: {{time}}, Change: {{percent}}%, Old Price: {{old}}, New Price: {{new}}
+      {{/each}}
       `,
       input,
       output: {
         schema: SummarizeDailyPriceTrendsOutputSchema,
       },
       config: {
-        temperature: 0.5,
+        temperature: 0.3,
       }
     });
 
