@@ -8,22 +8,19 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 export async function getSummary(input: SummarizeDailyPriceTrendsInput): Promise<string> {
-  console.log("GEMINI_API_KEY loaded:", !!process.env.GEMINI_API_KEY);
+  if (!process.env.GEMINI_API_KEY) {
+    return "Error: The GEMINI_API_KEY environment variable is not set. Please add it to your .env file.";
+  }
+  
   try {
     const result = await summarizeDailyPriceTrends(input);
     return result.summary;
   } catch (error: any) {
     console.error("Error generating summary:", error);
-    if (error.cause) {
-      console.error("Error Cause:", error.cause);
-    }
     
-    if (error instanceof z.ZodError) {
-      return "There was an issue with the data format. Could not generate summary.";
-    }
-
     let errorMessage = "An unexpected error occurred while generating the summary. Please check the server logs for more details.";
     if (error.message) {
+      // Provide a more specific error message if available from the caught error
       errorMessage = `An error occurred: ${error.message}`;
     }
     
