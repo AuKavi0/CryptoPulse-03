@@ -406,7 +406,12 @@ export function Dashboard() {
                                     <div className="space-y-6">
                                     {structuredSummaryData.map(({ symbol, count, alerts }) => (
                                         <div key={symbol}>
-                                        <h3 className="font-bold">{symbol.replace('.P', '')} ({count} alerts)</h3>
+                                        <h3 
+                                            className="font-bold hover:underline cursor-pointer"
+                                            onClick={() => handleAlertClick(symbol)}
+                                        >
+                                            {symbol.replace('.P', '')} ({count} alerts)
+                                        </h3>
                                         <hr className="my-2 border-dashed" />
                                         <div className="space-y-2 text-sm">
                                             {alerts.map((alert, index) => (
