@@ -3,9 +3,6 @@
 
 import { summarizeDailyPriceTrends, type SummarizeDailyPriceTrendsInput } from '@/ai/flows/summarize-daily-price-trends';
 import { z } from 'zod';
-import dotenv from 'dotenv';
-
-dotenv.config();
 
 export async function getSummary(input: SummarizeDailyPriceTrendsInput): Promise<string> {
   if (!process.env.GEMINI_API_KEY) {
