@@ -160,6 +160,10 @@ export function Dashboard() {
     );
   }, [alerts]);
 
+  const showToast = useCallback((...args: Parameters<typeof toast>) => {
+    toast(...args);
+  }, [toast]);
+
   useEffect(() => {
     if (!isClient) return;
 
@@ -173,7 +177,7 @@ export function Dashboard() {
     if (totalAlerts > lastAlertCountRef.current) {
         const latestAlert = allAlerts.sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())[0];
         if(latestAlert) {
-            toast({
+            showToast({
                 title: `🚨 Price Alert: ${latestAlert.symbol}`,
                 description: `Change of ${latestAlert.percent.toFixed(2)}% detected.`,
                 variant: "default",
@@ -182,10 +186,10 @@ export function Dashboard() {
         }
     }
     lastAlertCountRef.current = totalAlerts;
-  }, [allAlerts, toast]);
+  }, [allAlerts, showToast]);
 
   useEffect(() => {
-    if (!isClient) return;
+    if (!isClient || alertCleanupIntervalRef.current) return;
 
     const scheduleAlertCleanup = () => {
         const now = new Date();
@@ -200,7 +204,7 @@ export function Dashboard() {
 
         const timeoutId = setTimeout(() => {
             setAlerts({});
-            toast({
+            showToast({
                 title: "Alerts Cleared",
                 description: "All price alerts have been automatically cleared for the day.",
             });
@@ -208,7 +212,7 @@ export function Dashboard() {
             // After first cleanup, run every 24 hours
             alertCleanupIntervalRef.current = setInterval(() => {
                 setAlerts({});
-                toast({
+                showToast({
                     title: "Alerts Cleared",
                     description: "All price alerts have been automatically cleared for the day.",
                 });
@@ -219,12 +223,13 @@ export function Dashboard() {
             clearTimeout(timeoutId);
             if (alertCleanupIntervalRef.current) {
                 clearInterval(alertCleanupIntervalRef.current);
+                alertCleanupIntervalRef.current = null;
             }
         };
     };
 
     return scheduleAlertCleanup();
-  }, [isClient, toast]);
+  }, [isClient, showToast]);
 
   const handleSummarize = async () => {
     if (allAlerts.length === 0) {
