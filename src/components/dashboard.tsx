@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { SYMBOLS_TO_WATCH } from "@/lib/constants";
 import { getSummary } from "@/app/actions";
 
@@ -69,29 +69,35 @@ export function Dashboard() {
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('summary');
+  const lastAlertCountRef = useRef(0);
   
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
     setPrices(prevPrices => {
-      const nextPrices: Record<string, PriceData> = { ...prevPrices };
-      const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
-
+      const nextPrices = { ...prevPrices };
+      const newGeneratedAlerts: { symbol: string; alert: Alert }[] = [];
+  
       for (const ticker of data) {
         const symbol = ticker.symbol + '.P';
         if (SYMBOLS_TO_WATCH.includes(symbol)) {
           const newPrice = parseFloat(ticker.price);
           const oldPriceData = prevPrices[symbol];
           const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
-
+  
           if (oldPrice !== newPrice) {
             const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
             nextPrices[symbol] = { current: newPrice, change: priceChange };
-
+  
             if (Math.abs(priceChange) >= threshold && oldPriceData) {
               const newAlert: Alert = {
                 percent: priceChange,
                 old: oldPrice,
                 new: newPrice,
-                time: new Date().toLocaleTimeString('en-US', { hour12: true, hour: 'numeric', minute: '2-digit', second: '2-digit' }),
+                time: new Date().toLocaleTimeString('en-US', {
+                  hour12: true,
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  second: '2-digit',
+                }),
               };
               newGeneratedAlerts.push({ symbol, alert: newAlert });
             }
@@ -100,29 +106,28 @@ export function Dashboard() {
           }
         }
       }
-
+  
       if (newGeneratedAlerts.length > 0) {
         setAlerts(prevAlerts => {
-            const updatedAlerts = { ...prevAlerts };
-            newGeneratedAlerts.forEach(({ symbol, alert }) => {
-                if (!updatedAlerts[symbol]) {
-                    updatedAlerts[symbol] = [];
-                }
-                updatedAlerts[symbol].unshift(alert);
-
-                toast({
-                    title: `🚨 Price Alert: ${symbol}`,
-                    description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-                    variant: "default",
-                    onClick: () => setActiveTab('alerts'),
-                });
-            });
-            return updatedAlerts;
+          const updatedAlerts = { ...prevAlerts };
+          newGeneratedAlerts.forEach(({ symbol, alert }) => {
+            if (!updatedAlerts[symbol]) {
+              updatedAlerts[symbol] = [];
+            }
+            // Prevent adding exact duplicate alerts
+            const exists = updatedAlerts[symbol].some(
+              a => a.time === alert.time && a.new === alert.new && a.old === alert.old
+            );
+            if (!exists) {
+              updatedAlerts[symbol].unshift(alert);
+            }
+          });
+          return updatedAlerts;
         });
       }
       return nextPrices;
     });
-}, [threshold, toast]);
+  }, [threshold]);
 
 
   const fetchPrices = useCallback(async () => {
@@ -148,6 +153,12 @@ export function Dashboard() {
     setIsClient(true);
   }, []);
 
+  const allAlerts = useMemo(() => {
+    return Object.entries(alerts).flatMap(([symbol, symbolAlerts]) =>
+      symbolAlerts.map(alert => ({ ...alert, symbol }))
+    );
+  }, [alerts]);
+
   useEffect(() => {
     if (!isClient) return;
 
@@ -156,11 +167,22 @@ export function Dashboard() {
     return () => clearInterval(interval);
   }, [fetchPrices, isClient]);
 
-  const allAlerts = useMemo(() => {
-    return Object.entries(alerts).flatMap(([symbol, symbolAlerts]) =>
-      symbolAlerts.map(alert => ({ ...alert, symbol }))
-    );
-  }, [alerts]);
+  useEffect(() => {
+    const totalAlerts = allAlerts.length;
+    if (totalAlerts > lastAlertCountRef.current) {
+        const latestAlert = allAlerts.sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())[0];
+        if(latestAlert) {
+            toast({
+                title: `🚨 Price Alert: ${latestAlert.symbol}`,
+                description: `Change of ${latestAlert.percent.toFixed(2)}% detected.`,
+                variant: "default",
+                onClick: () => setActiveTab('alerts'),
+            });
+        }
+    }
+    lastAlertCountRef.current = totalAlerts;
+  }, [allAlerts, toast]);
+
 
   const handleSummarize = async () => {
     if (allAlerts.length === 0) {
