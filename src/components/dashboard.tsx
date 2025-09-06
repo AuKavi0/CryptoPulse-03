@@ -49,14 +49,14 @@ const formatPrice = (price: number) => {
     if (price < 10) {
       return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
     }
-    return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+    return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
 const formatPriceFixed = (price: number) => {
     if (price < 10) {
         return price.toFixed(6);
     }
-    return price.toFixed(4);
+    return price.toFixed(2);
 }
 
 export function Dashboard() {
@@ -66,10 +66,9 @@ export function Dashboard() {
 
   const [alerts, setAlerts] = useState<Record<string, Alert[]>>({});
   const [threshold, setThreshold] = useState(0.5);
-  const [summary, setSummary] = useState<Record<string, { loading: boolean; text: string }>>({});
+  const [summary, setSummary] = useState<{ loading: boolean; text: string }>({});
   const [selectedAlertSymbol, setSelectedAlertSymbol] = useState('all');
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
-  const [selectedSummarySymbol, setSelectedSummarySymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('summary');
   const alertQueue = useRef<{ symbol: string, alert: Alert }[]>([]);
@@ -79,48 +78,45 @@ export function Dashboard() {
   }, [prices]);
 
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
-    const newPriceData = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
-    
     setPrices(prevPrices => {
-      const nextPrices: Record<string, PriceData> = { ...prevPrices };
-      const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
+        const nextPrices: Record<string, PriceData> = { ...prevPrices };
+        const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
+        const currentPrices = pricesRef.current;
 
-      SYMBOLS_TO_WATCH.forEach(symbol => {
-          const newPrice = newPriceData.get(symbol);
-          if (newPrice !== undefined) {
-              const oldPriceData = pricesRef.current[symbol];
-              const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
-              
-              if (oldPrice !== newPrice) {
-                  const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
-                  
-                  nextPrices[symbol] = { current: newPrice, change: priceChange };
+        for (const ticker of data) {
+            const symbol = ticker.symbol + '.P';
+            if (SYMBOLS_TO_WATCH.includes(symbol)) {
+                const newPrice = parseFloat(ticker.price);
+                const oldPriceData = currentPrices[symbol];
+                const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
 
-                  if (Math.abs(priceChange) >= threshold && oldPriceData) {
-                      const newAlert = {
-                          percent: priceChange,
-                          old: oldPrice,
-                          new: newPrice,
-                          time: new Date().toLocaleTimeString('en-US', { hour12: true, hour: 'numeric', minute: '2-digit', second: '2-digit' }),
-                      };
-                      newGeneratedAlerts.push({ symbol, alert: newAlert });
-                  }
-              } else if (!oldPriceData) {
-                  nextPrices[symbol] = { current: newPrice, change: 0 };
-              }
-          }
-      });
-      
-      pricesRef.current = nextPrices;
-      
-      if (newGeneratedAlerts.length > 0) {
-        alertQueue.current.push(...newGeneratedAlerts);
-      }
-      
-      return nextPrices;
+                if (oldPrice !== newPrice) {
+                    const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
+                    nextPrices[symbol] = { current: newPrice, change: priceChange };
+
+                    if (Math.abs(priceChange) >= threshold && oldPriceData) {
+                        const newAlert: Alert = {
+                            percent: priceChange,
+                            old: oldPrice,
+                            new: newPrice,
+                            time: new Date().toLocaleTimeString('en-US', { hour12: true, hour: 'numeric', minute: '2-digit', second: '2-digit' }),
+                        };
+                        newGeneratedAlerts.push({ symbol, alert: newAlert });
+                    }
+                } else if (!oldPriceData) {
+                    nextPrices[symbol] = { current: newPrice, change: 0 };
+                }
+            }
+        }
+        
+        if (newGeneratedAlerts.length > 0) {
+            alertQueue.current.push(...newGeneratedAlerts);
+        }
+        
+        return nextPrices;
     });
+}, [threshold]);
 
-  }, [threshold]);
 
   const fetchPrices = useCallback(async () => {
     try {
@@ -148,6 +144,7 @@ export function Dashboard() {
   useEffect(() => {
     if (!isClient) return;
 
+    fetchPrices();
     const interval = setInterval(fetchPrices, 5000);
     return () => clearInterval(interval);
   }, [fetchPrices, isClient]);
@@ -179,40 +176,41 @@ export function Dashboard() {
       }
   }, [prices, toast]);
 
+  const allAlerts = useMemo(() => {
+    return Object.entries(alerts).flatMap(([symbol, symbolAlerts]) =>
+      symbolAlerts.map(alert => ({ ...alert, symbol }))
+    );
+  }, [alerts]);
+
   const handleSummarize = async () => {
-    if (!selectedSummarySymbol || !alerts[selectedSummarySymbol] || alerts[selectedSummarySymbol].length === 0) {
+    if (allAlerts.length === 0) {
       toast({
         title: "No data to summarize",
-        description: `No alerts recorded for ${selectedSummarySymbol} yet.`,
+        description: `No alerts have been recorded yet.`,
         variant: "destructive",
       });
       return;
     }
 
-    setSummary(prev => ({ ...prev, [selectedSummarySymbol]: { loading: true, text: '' } }));
+    setSummary({ loading: true, text: '' });
 
     try {
       const summaryText = await getSummary({
-        symbol: selectedSummarySymbol,
-        alerts: alerts[selectedSummarySymbol],
+        alerts: allAlerts,
       });
-      setSummary(prev => ({ ...prev, [selectedSummarySymbol]: { loading: false, text: summaryText } }));
+      setSummary({ loading: false, text: summaryText });
     } catch (error) {
       console.error("Error generating summary:", error);
-      setSummary(prev => ({ ...prev, [selectedSummarySymbol]: { loading: false, text: 'Failed to generate summary.' } }));
+      setSummary({ loading: false, text: 'Failed to generate summary.' });
     }
   };
   
   const filteredAlerts = useMemo(() => {
     if (selectedAlertSymbol === 'all') {
-      return Object.entries(alerts)
-        .flatMap(([symbol, symbolAlerts]) => 
-          symbolAlerts.map(alert => ({ ...alert, symbol }))
-        )
-        .sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime());
+      return allAlerts.sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime());
     }
     return (alerts[selectedAlertSymbol] || []).map(alert => ({...alert, symbol: selectedAlertSymbol}));
-  }, [alerts, selectedAlertSymbol]);
+  }, [alerts, selectedAlertSymbol, allAlerts]);
 
   const chartData = useMemo(() => {
     const symbolAlerts = alerts[selectedChartSymbol] || [];
@@ -307,31 +305,23 @@ export function Dashboard() {
                         <Card>
                             <CardHeader>
                                 <CardTitle>AI Daily Summary</CardTitle>
-                                <CardDescription>Get a GenAI summary of a symbol's volatility today.</CardDescription>
+                                <CardDescription>Get a GenAI summary of today's market volatility based on all triggered alerts.</CardDescription>
                             </CardHeader>
-                            <CardContent className="flex flex-col sm:flex-row gap-4">
-                                <Select value={selectedSummarySymbol} onValueChange={setSelectedSummarySymbol}>
-                                    <SelectTrigger className="flex-grow">
-                                        <SelectValue placeholder="Select a symbol" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {SYMBOLS_TO_WATCH.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                                    </SelectContent>
-                                </Select>
-                                <Button onClick={handleSummarize} disabled={summary[selectedSummarySymbol]?.loading} className="w-full sm:w-auto">
-                                    {summary[selectedSummarySymbol]?.loading ? "Generating..." : <><Sparkles className="mr-2 h-4 w-4" /> Generate Summary</>}
+                            <CardContent>
+                                <Button onClick={handleSummarize} disabled={summary.loading} className="w-full sm:w-auto">
+                                    {summary.loading ? "Generating..." : <><Sparkles className="mr-2 h-4 w-4" /> Generate Summary of All Alerts</>}
                                 </Button>
                             </CardContent>
                             <CardContent>
-                                {summary[selectedSummarySymbol]?.loading ? (
+                                {summary.loading ? (
                                     <div className="space-y-2 w-full">
                                         <Skeleton className="h-4 w-4/5" />
                                         <Skeleton className="h-4 w-full" />
                                         <Skeleton className="h-4 w-3/4" />
                                     </div>
-                                ) : summary[selectedSummarySymbol]?.text ? (
+                                ) : summary.text ? (
                                     <div className="text-sm prose prose-sm max-w-none bg-muted rounded-md p-4">
-                                        <p>{summary[selectedSummarySymbol].text}</p>
+                                        <p>{summary.text}</p>
                                     </div>
                                 ) : (
                                     <div className="text-center text-sm text-muted-foreground py-4 w-full border rounded-md">

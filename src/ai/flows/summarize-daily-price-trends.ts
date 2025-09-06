@@ -2,9 +2,9 @@
 'use server';
 
 /**
- * @fileOverview Summarizes the daily price trends for a given cryptocurrency.
+ * @fileOverview Summarizes the daily price trends for given cryptocurrencies.
  *
- * - summarizeDailyPriceTrends - A function that summarizes the daily price trends for a given cryptocurrency.
+ * - summarizeDailyPriceTrends - A function that summarizes the daily price trends for given cryptocurrencies.
  * - SummarizeDailyPriceTrendsInput - The input type for the summarizeDailyPriceTrends function.
  * - SummarizeDailyPriceTrendsOutput - The return type for the summarizeDailyPriceTrends function.
  */
@@ -13,20 +13,20 @@ import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const SummarizeDailyPriceTrendsInputSchema = z.object({
-  symbol: z.string().describe('The cryptocurrency symbol to summarize (e.g., BTCUSDT.P).'),
   alerts: z.array(
     z.object({
+      symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
       percent: z.number().describe('The percentage price change.'),
       old: z.number().describe('The old price.'),
       new: z.number().describe('The new price.'),
       time: z.string().describe('The time of the alert (HH:MM:SS).'),
     })
-  ).describe('The list of price alerts for the given cryptocurrency symbol.'),
+  ).describe('A list of price alerts for various cryptocurrency symbols.'),
 });
 export type SummarizeDailyPriceTrendsInput = z.infer<typeof SummarizeDailyPriceTrendsInputSchema>;
 
 const SummarizeDailyPriceTrendsOutputSchema = z.object({
-  summary: z.string().describe('A concise summary of the daily price trend for the given cryptocurrency.'),
+  summary: z.string().describe('A concise summary of the daily price trends for the given cryptocurrencies.'),
 });
 export type SummarizeDailyPriceTrendsOutput = z.infer<typeof SummarizeDailyPriceTrendsOutputSchema>;
 
@@ -42,13 +42,13 @@ const summarizeDailyPriceTrendsFlow = ai.defineFlow(
   },
   async input => {
     const { output } = await ai.generate({
-      prompt: `You are an expert cryptocurrency analyst. Your job is to summarize the daily price trends for a given cryptocurrency based on a list of price alerts.
+      prompt: `You are an expert cryptocurrency analyst. Your job is to summarize the daily price trends for a given list of cryptocurrencies based on a list of price alerts.
 
-Analyze the following price alerts for {{symbol}} and provide a concise summary of the overall price trend, highlighting significant increases, decreases, and volatility.
+Analyze the following price alerts and provide a concise summary of the overall market trend, highlighting significant increases, decreases, volatility, and any correlated movements between symbols.
 
 Price Alerts:
 {{#each alerts}}
-- Time: {{time}}, Change: {{percent}}%, Old Price: {{old}}, New Price: {{new}}
+- Symbol: {{symbol}}, Time: {{time}}, Change: {{percent}}%, Old Price: {{old}}, New Price: {{new}}
 {{/each}}
       `,
       input,

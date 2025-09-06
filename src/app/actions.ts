@@ -8,16 +8,15 @@ export async function getSummary(input: SummarizeDailyPriceTrendsInput): Promise
   try {
     const result = await summarizeDailyPriceTrends(input);
     return result.summary;
-  } catch (error) {
-    if (error instanceof Error) {
-        console.error("Error generating summary:", error.message, error.stack);
-    } else {
-        console.error("An unknown error occurred:", error);
+  } catch (error: any) {
+    console.error("Error generating summary:", error);
+    if (error.cause) {
+      console.error("Error Cause:", error.cause);
     }
-
+    
     if (error instanceof z.ZodError) {
       return "There was an issue with the data format. Could not generate summary.";
     }
-    return "An unexpected error occurred while generating the summary. Please check the logs for more details.";
+    return "An unexpected error occurred while generating the summary. Please check the server logs for more details.";
   }
 }
