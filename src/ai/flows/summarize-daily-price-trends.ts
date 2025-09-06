@@ -1,3 +1,4 @@
+
 'use server';
 
 /**
@@ -33,21 +34,6 @@ export async function summarizeDailyPriceTrends(input: SummarizeDailyPriceTrends
   return summarizeDailyPriceTrendsFlow(input);
 }
 
-const summarizeDailyPriceTrendsPrompt = ai.definePrompt({
-  name: 'summarizeDailyPriceTrendsPrompt',
-  input: {schema: SummarizeDailyPriceTrendsInputSchema},
-  output: {schema: SummarizeDailyPriceTrendsOutputSchema},
-  prompt: `You are an expert cryptocurrency analyst.  Your job is to summarize the daily price trends for a given cryptocurrency based on a list of price alerts.
-
-  Analyze the following price alerts for {{symbol}} and provide a concise summary of the overall price trend, highlighting significant increases, decreases, and volatility.
-
-  Price Alerts:
-  {{#each alerts}}
-  - Time: {{time}}, Change: {{percent:.2f}}%, Old Price: {{old:.6f}}, New Price: {{new:.6f}}
-  {{/each}}
-  `,
-});
-
 const summarizeDailyPriceTrendsFlow = ai.defineFlow(
   {
     name: 'summarizeDailyPriceTrendsFlow',
@@ -55,7 +41,22 @@ const summarizeDailyPriceTrendsFlow = ai.defineFlow(
     outputSchema: SummarizeDailyPriceTrendsOutputSchema,
   },
   async input => {
-    const {output} = await summarizeDailyPriceTrendsPrompt(input);
+    const { output } = await ai.generate({
+      prompt: `You are an expert cryptocurrency analyst. Your job is to summarize the daily price trends for a given cryptocurrency based on a list of price alerts.
+
+Analyze the following price alerts for {{symbol}} and provide a concise summary of the overall price trend, highlighting significant increases, decreases, and volatility.
+
+Price Alerts:
+{{#each alerts}}
+- Time: {{time}}, Change: {{percent}}%, Old Price: {{old}}, New Price: {{new}}
+{{/each}}
+      `,
+      input,
+      output: {
+        schema: SummarizeDailyPriceTrendsOutputSchema,
+      }
+    });
+
     return output!;
   }
 );

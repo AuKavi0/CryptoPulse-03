@@ -9,7 +9,12 @@ export async function getSummary(input: SummarizeDailyPriceTrendsInput): Promise
     const result = await summarizeDailyPriceTrends(input);
     return result.summary;
   } catch (error) {
-    console.error("Error generating summary:", error);
+    if (error instanceof Error) {
+        console.error("Error generating summary:", error.message, error.stack);
+    } else {
+        console.error("An unknown error occurred:", error);
+    }
+
     if (error instanceof z.ZodError) {
       return "There was an issue with the data format. Could not generate summary.";
     }
