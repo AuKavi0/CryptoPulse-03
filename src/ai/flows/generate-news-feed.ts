@@ -23,7 +23,7 @@ const NewsArticleSchema = z.object({
     source: z.string().describe('The source of the news, e.g., "Bloomberg".'),
     publishedDate: z.string().describe('The publication date of the article in a human-readable format, e.g., "2 hours ago".'),
 });
-export type NewsArticle = z.infer<typeof NewsArticleSchema>;
+type NewsArticle = z.infer<typeof NewsArticleSchema>;
 
 const GenerateNewsFeedOutputSchema = z.object({
   articles: z.array(NewsArticleSchema).describe('A list of generated news articles.'),
@@ -40,7 +40,7 @@ const newsFeedPrompt = ai.definePrompt({
     input: { schema: GenerateNewsFeedInputSchema },
     output: { schema: GenerateNewsFeedOutputSchema },
     prompt: `You are a financial news correspondent for Bloomberg.
-Your task is to generate a list of 3-5 recent and realistic-sounding news articles based on the following topics: {{jsonStringify topics}}.
+Your task is to generate a list of 3-5 recent and realistic-sounding news articles based on the following topics: {{topics}}.
 
 For each article, provide:
 - A compelling and professional headline.
