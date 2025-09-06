@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { SYMBOLS_TO_WATCH } from "@/lib/constants";
 import { getSummary } from "@/app/actions";
 
@@ -62,8 +62,6 @@ const formatPriceFixed = (price: number) => {
 export function Dashboard() {
   const { toast } = useToast();
   const [prices, setPrices] = useState<Record<string, PriceData>>({});
-  const pricesRef = useRef<Record<string, PriceData>>(prices);
-
   const [alerts, setAlerts] = useState<Record<string, Alert[]>>({});
   const [threshold, setThreshold] = useState(0.5);
   const [summary, setSummary] = useState<{ loading: boolean; text: string }>({ loading: false, text: '' });
@@ -72,45 +70,38 @@ export function Dashboard() {
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('summary');
   
-  useEffect(() => {
-    pricesRef.current = prices;
-  }, [prices]);
-
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
-    const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
-
     setPrices(prevPrices => {
-        const nextPrices: Record<string, PriceData> = { ...prevPrices };
-        
-        for (const ticker of data) {
-            const symbol = ticker.symbol + '.P';
-            if (SYMBOLS_TO_WATCH.includes(symbol)) {
-                const newPrice = parseFloat(ticker.price);
-                const oldPriceData = pricesRef.current[symbol];
-                const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
+      const nextPrices: Record<string, PriceData> = { ...prevPrices };
+      const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
 
-                if (oldPrice !== newPrice) {
-                    const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
-                    nextPrices[symbol] = { current: newPrice, change: priceChange };
+      for (const ticker of data) {
+        const symbol = ticker.symbol + '.P';
+        if (SYMBOLS_TO_WATCH.includes(symbol)) {
+          const newPrice = parseFloat(ticker.price);
+          const oldPriceData = prevPrices[symbol];
+          const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
 
-                    if (Math.abs(priceChange) >= threshold && oldPriceData) {
-                        const newAlert: Alert = {
-                            percent: priceChange,
-                            old: oldPrice,
-                            new: newPrice,
-                            time: new Date().toLocaleTimeString('en-US', { hour12: true, hour: 'numeric', minute: '2-digit', second: '2-digit' }),
-                        };
-                        newGeneratedAlerts.push({ symbol, alert: newAlert });
-                    }
-                } else if (!oldPriceData) {
-                    nextPrices[symbol] = { current: newPrice, change: 0 };
-                }
+          if (oldPrice !== newPrice) {
+            const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
+            nextPrices[symbol] = { current: newPrice, change: priceChange };
+
+            if (Math.abs(priceChange) >= threshold && oldPriceData) {
+              const newAlert: Alert = {
+                percent: priceChange,
+                old: oldPrice,
+                new: newPrice,
+                time: new Date().toLocaleTimeString('en-US', { hour12: true, hour: 'numeric', minute: '2-digit', second: '2-digit' }),
+              };
+              newGeneratedAlerts.push({ symbol, alert: newAlert });
             }
+          } else if (!oldPriceData) {
+            nextPrices[symbol] = { current: newPrice, change: 0 };
+          }
         }
-        return nextPrices;
-    });
+      }
 
-    if (newGeneratedAlerts.length > 0) {
+      if (newGeneratedAlerts.length > 0) {
         setAlerts(prevAlerts => {
             const updatedAlerts = { ...prevAlerts };
             newGeneratedAlerts.forEach(({ symbol, alert }) => {
@@ -128,7 +119,9 @@ export function Dashboard() {
             });
             return updatedAlerts;
         });
-    }
+      }
+      return nextPrices;
+    });
 }, [threshold, toast]);
 
 
@@ -412,5 +405,3 @@ export function Dashboard() {
       </div>
   );
 }
-
-    
