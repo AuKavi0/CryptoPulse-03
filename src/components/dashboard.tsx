@@ -232,6 +232,11 @@ export function Dashboard() {
 
   }, [alerts, selectedChartSymbol]);
 
+  const handleAlertClick = (symbol: string) => {
+    setSelectedChartSymbol(symbol);
+    setActiveTab('chart');
+  };
+
   return (
       <div className="flex flex-col min-h-screen bg-background font-body">
         <header className="sticky top-0 z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-4 sm:p-6 border-b bg-background/80 backdrop-blur-sm">
@@ -399,7 +404,11 @@ export function Dashboard() {
                                     ) : (
                                         <div className="space-y-4">
                                             {filteredAlerts.map((alert, index) => (
-                                                <div key={index} className="flex items-start gap-4">
+                                                <div 
+                                                    key={index} 
+                                                    className="flex items-start gap-4 p-2 rounded-md hover:bg-muted cursor-pointer transition-colors"
+                                                    onClick={() => handleAlertClick(alert.symbol)}
+                                                >
                                                     <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", alert.percent > 0 ? "bg-green-100 dark:bg-green-900/50 text-green-600 dark:text-green-400" : "bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400")}>
                                                         {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
                                                     </span>
