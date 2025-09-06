@@ -45,6 +45,20 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
+const formatPrice = (price: number) => {
+    if (price < 10) {
+      return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+    }
+    return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+};
+
+const formatPriceFixed = (price: number) => {
+    if (price < 10) {
+        return price.toFixed(6);
+    }
+    return price.toFixed(4);
+}
+
 export function Dashboard() {
   const { toast } = useToast();
   const [prices, setPrices] = useState<Record<string, PriceData>>({});
@@ -58,6 +72,7 @@ export function Dashboard() {
   const [selectedSummarySymbol, setSelectedSummarySymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('summary');
+  const alertQueue = useRef<{ symbol: string, alert: Alert }[]>([]);
   
   useEffect(() => {
     pricesRef.current = prices;
@@ -65,58 +80,46 @@ export function Dashboard() {
 
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
     const newPriceData = new Map(data.map(ticker => [ticker.symbol + '.P', parseFloat(ticker.price)]));
-    const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
     
-    // Create a mutable copy of the current prices from the ref
-    const nextPrices: Record<string, PriceData> = { ...pricesRef.current };
+    setPrices(prevPrices => {
+      const nextPrices: Record<string, PriceData> = { ...prevPrices };
+      const newGeneratedAlerts: { symbol: string, alert: Alert }[] = [];
 
-    SYMBOLS_TO_WATCH.forEach(symbol => {
-        const newPrice = newPriceData.get(symbol);
-        if (newPrice !== undefined) {
-            const oldPriceData = pricesRef.current[symbol];
-            const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
-            
-            if (oldPrice !== newPrice) {
-                const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
-                
-                // Update the price for the current symbol
-                nextPrices[symbol] = { current: newPrice, change: priceChange };
+      SYMBOLS_TO_WATCH.forEach(symbol => {
+          const newPrice = newPriceData.get(symbol);
+          if (newPrice !== undefined) {
+              const oldPriceData = pricesRef.current[symbol];
+              const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
+              
+              if (oldPrice !== newPrice) {
+                  const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
+                  
+                  nextPrices[symbol] = { current: newPrice, change: priceChange };
 
-                if (Math.abs(priceChange) >= threshold && oldPriceData) {
-                    const newAlert = {
-                        percent: priceChange,
-                        old: oldPrice,
-                        new: newPrice,
-                        time: new Date().toLocaleTimeString('en-US', { hour12: true, hour: 'numeric', minute: '2-digit', second: '2-digit' }),
-                    };
-                    newGeneratedAlerts.push({ symbol, alert: newAlert });
-                }
-            } else if (!oldPriceData) {
-                // Initialize if it's the first time seeing the symbol
-                nextPrices[symbol] = { current: newPrice, change: 0 };
-            }
-        }
+                  if (Math.abs(priceChange) >= threshold && oldPriceData) {
+                      const newAlert = {
+                          percent: priceChange,
+                          old: oldPrice,
+                          new: newPrice,
+                          time: new Date().toLocaleTimeString('en-US', { hour12: true, hour: 'numeric', minute: '2-digit', second: '2-digit' }),
+                      };
+                      newGeneratedAlerts.push({ symbol, alert: newAlert });
+                  }
+              } else if (!oldPriceData) {
+                  nextPrices[symbol] = { current: newPrice, change: 0 };
+              }
+          }
+      });
+      
+      pricesRef.current = nextPrices;
+      
+      if (newGeneratedAlerts.length > 0) {
+        alertQueue.current.push(...newGeneratedAlerts);
+      }
+      
+      return nextPrices;
     });
 
-    // Update the ref immediately *before* setting state
-    pricesRef.current = nextPrices;
-    
-    // Now set the state for rendering
-    setPrices(nextPrices);
-
-    if (newGeneratedAlerts.length > 0) {
-        setAlerts(prevAlerts => {
-            const updatedAlerts = { ...prevAlerts };
-            newGeneratedAlerts.forEach(({ symbol, alert }) => {
-                if (!updatedAlerts[symbol]) {
-                    updatedAlerts[symbol] = [];
-                }
-                updatedAlerts[symbol].unshift(alert);
-            });
-            return updatedAlerts;
-        });
-    }
-     return newGeneratedAlerts;
   }, [threshold]);
 
   const fetchPrices = useCallback(async () => {
@@ -127,7 +130,7 @@ export function Dashboard() {
         throw new Error('Failed to fetch prices from Binance API');
       }
       const data: BinanceTickerResponse = await response.json();
-      return processPriceData(data);
+      processPriceData(data);
     } catch (error) {
       console.error(error);
       toast({
@@ -135,7 +138,6 @@ export function Dashboard() {
         description: "Could not fetch data from Binance API.",
         variant: "destructive",
       });
-      return [];
     }
   }, [processPriceData, toast]);
   
@@ -146,25 +148,36 @@ export function Dashboard() {
   useEffect(() => {
     if (!isClient) return;
 
-    const performFetch = async () => {
-        const newAlerts = await fetchPrices();
-        if (newAlerts && newAlerts.length > 0) {
-            newAlerts.forEach(({symbol, alert}) => {
-                toast({
-                  title: `🚨 Price Alert: ${symbol}`,
-                  description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-                  variant: "default",
-                  onClick: () => setActiveTab('alerts'),
-                });
-            });
-        }
-    };
-    
-    performFetch();
-    const interval = setInterval(performFetch, 5000);
-
+    const interval = setInterval(fetchPrices, 5000);
     return () => clearInterval(interval);
-  }, [fetchPrices, isClient, toast]);
+  }, [fetchPrices, isClient]);
+
+  useEffect(() => {
+      if (alertQueue.current.length > 0) {
+          const alertsToShow = [...alertQueue.current];
+          alertQueue.current = [];
+          
+          setAlerts(prevAlerts => {
+              const updatedAlerts = { ...prevAlerts };
+              alertsToShow.forEach(({ symbol, alert }) => {
+                  if (!updatedAlerts[symbol]) {
+                      updatedAlerts[symbol] = [];
+                  }
+                  updatedAlerts[symbol].unshift(alert);
+              });
+              return updatedAlerts;
+          });
+
+          alertsToShow.forEach(({symbol, alert}) => {
+              toast({
+                title: `🚨 Price Alert: ${symbol}`,
+                description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+                variant: "default",
+                onClick: () => setActiveTab('alerts'),
+              });
+          });
+      }
+  }, [prices, toast]);
 
   const handleSummarize = async () => {
     if (!selectedSummarySymbol || !alerts[selectedSummarySymbol] || alerts[selectedSummarySymbol].length === 0) {
@@ -272,7 +285,7 @@ export function Dashboard() {
                                             </CardHeader>
                                             <CardContent>
                                                 <div className="text-xl font-bold">
-                                                    {prices[symbol]?.current ? `$${prices[symbol]?.current.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : <Skeleton className="h-6 w-24" />}
+                                                    {prices[symbol]?.current ? `$${formatPrice(prices[symbol].current)}` : <Skeleton className="h-6 w-24" />}
                                                 </div>
                                             </CardContent>
                                         </Card>
@@ -354,8 +367,8 @@ export function Dashboard() {
                                             </defs>
                                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                                             <XAxis dataKey="time" tickLine={false} axisLine={false} tickMargin={8} />
-                                            <YAxis domain={['dataMin', 'dataMax']} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: number) => `$${value.toFixed(3)}`} />
-                                            <Tooltip content={<ChartTooltipContent formatter={(value) => `$${(value as number).toFixed(4)}`} labelFormatter={(label) => `Time: ${label}`} />} />
+                                            <YAxis domain={['dataMin', 'dataMax']} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: number) => `$${formatPriceFixed(value)}`} />
+                                            <Tooltip content={<ChartTooltipContent formatter={(value) => `$${formatPriceFixed(value as number)}`} labelFormatter={(label) => `Time: ${label}`} />} />
                                             <Area type="monotone" dataKey="price" stroke="hsl(var(--primary))" fill="url(#chart-fill)" strokeWidth={2} dot={false} />
                                         </AreaChart>
                                     </ChartContainer>
@@ -404,7 +417,7 @@ export function Dashboard() {
                                                             Change: <span className={cn("font-bold", alert.percent > 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>{alert.percent.toFixed(2)}%</span>
                                                         </p>
                                                         <p className="text-xs text-muted-foreground">
-                                                            ${alert.old.toFixed(4)} → ${alert.new.toFixed(4)}
+                                                            ${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)}
                                                         </p>
                                                     </div>
                                                 </div>
@@ -421,5 +434,4 @@ export function Dashboard() {
         </main>
       </div>
   );
-
-    
+}
