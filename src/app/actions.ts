@@ -2,6 +2,7 @@
 "use server";
 
 import { summarizeDailyPriceTrends, type SummarizeDailyPriceTrendsInput } from '@/ai/flows/summarize-daily-price-trends';
+import { generateNewsFeed, type GenerateNewsFeedInput, type GenerateNewsFeedOutput } from '@/ai/flows/generate-news-feed';
 import { z } from 'zod';
 
 export async function getSummary(input: SummarizeDailyPriceTrendsInput): Promise<string> {
@@ -23,4 +24,11 @@ export async function getSummary(input: SummarizeDailyPriceTrendsInput): Promise
     
     return errorMessage;
   }
+}
+
+export async function getNewsFeed(input: GenerateNewsFeedInput): Promise<GenerateNewsFeedOutput> {
+    if (!process.env.GEMINI_API_KEY) {
+        throw new Error("The GEMINI_API_KEY environment variable is not set.");
+    }
+    return await generateNewsFeed(input);
 }

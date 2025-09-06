@@ -4,6 +4,9 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { SYMBOLS_TO_WATCH } from "@/lib/constants";
 import { getSummary } from "@/app/actions";
+import { getNewsFeed } from "@/app/actions";
+import { type GenerateNewsFeedOutput, type NewsArticle } from '@/ai/flows/generate-news-feed';
+
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,11 +17,12 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Icons } from "@/components/icons";
-import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2, Bot, Bell, Newspaper } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2, Bot, Bell, Newspaper, Clock, Building2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartConfig } from '@/components/ui/chart';
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 
 type PriceData = {
@@ -73,6 +77,24 @@ export function Dashboard() {
   const lastAlertCountRef = useRef(0);
   const alertCleanupIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const initialAlertsLoaded = useRef(false);
+  const [newsFeed, setNewsFeed] = useState<{ loading: boolean, articles: NewsArticle[] }>({ loading: false, articles: [] });
+
+  const fetchNews = useCallback(async () => {
+    setNewsFeed({ loading: true, articles: [] });
+    try {
+        const topics = ["Federal Reserve Board", "Bureau of Labor Statistics (BLS)", "Federal Reserve Economic Data", "US economic policy", "inflation data", "employment rates"];
+        const result = await getNewsFeed({ topics });
+        setNewsFeed({ loading: false, articles: result.articles });
+    } catch (error) {
+        console.error("Error fetching news:", error);
+        toast({
+            title: "Error Fetching News",
+            description: "Could not generate news feed from AI.",
+            variant: "destructive",
+        });
+        setNewsFeed({ loading: false, articles: [] });
+    }
+  }, [toast]);
   
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
     setPrices(prevPrices => {
@@ -337,28 +359,83 @@ export function Dashboard() {
   return (
       <div className="flex flex-col min-h-screen bg-background font-body">
         <header className="sticky top-0 z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-4 sm:p-6 border-b bg-background/80 backdrop-blur-sm">
-          <div className="flex items-center gap-3">
-            <Icons.logo className="h-8 w-8 text-primary" />
-            <h1 className="text-3xl font-bold font-headline text-foreground">Crypto Pulse</h1>
-          </div>
-          <Card className="w-full sm:w-auto sm:min-w-[300px] shadow-none">
-            <CardHeader className="p-3">
-              <Label htmlFor="threshold-slider" className="text-sm font-medium flex items-center gap-2">
-                <AlertCircle className="h-4 w-4" />
-                Alert Threshold: <span className="text-primary font-bold">{threshold.toFixed(1)}%</span>
-              </Label>
-            </CardHeader>
-            <CardContent className="p-3 pt-0">
-              <Slider
-                id="threshold-slider"
-                min={0.1}
-                max={10}
-                step={0.1}
-                value={[threshold]}
-                onValueChange={(value) => setThreshold(value[0])}
-              />
-            </CardContent>
-          </Card>
+            <div className="flex items-center gap-3">
+                <Icons.logo className="h-8 w-8 text-primary" />
+                <h1 className="text-3xl font-bold font-headline text-foreground">Crypto Pulse</h1>
+            </div>
+            <div className="flex items-center gap-2">
+                <Sheet onOpenChange={(open) => open && fetchNews()}>
+                    <SheetTrigger asChild>
+                        <Button variant="outline" size="icon">
+                            <Newspaper className="h-5 w-5" />
+                            <span className="sr-only">Open News Feed</span>
+                        </Button>
+                    </SheetTrigger>
+                    <SheetContent className="w-full sm:max-w-md">
+                        <SheetHeader>
+                            <SheetTitle>Financial News Feed</SheetTitle>
+                            <SheetDescription>
+                                AI-generated news summaries from sources like Bloomberg, based on economic indicators.
+                            </SheetDescription>
+                        </SheetHeader>
+                        <ScrollArea className="h-[calc(100vh-120px)] mt-4 pr-4">
+                            {newsFeed.loading ? (
+                                <div className="space-y-6">
+                                    {[...Array(3)].map((_, i) => (
+                                        <div key={i} className="space-y-2">
+                                            <Skeleton className="h-5 w-4/5" />
+                                            <Skeleton className="h-4 w-1/2" />
+                                            <Skeleton className="h-16 w-full" />
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : newsFeed.articles.length > 0 ? (
+                                <div className="space-y-6">
+                                    {newsFeed.articles.map((article, index) => (
+                                        <div key={index} className="space-y-2 border-b pb-4">
+                                            <h3 className="font-semibold text-lg">{article.headline}</h3>
+                                            <div className="flex items-center text-xs text-muted-foreground gap-4">
+                                                <div className="flex items-center gap-1.5">
+                                                    <Building2 className="h-3 w-3" />
+                                                    <span>{article.source}</span>
+                                                </div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <Clock className="h-3 w-3" />
+                                                    <span>{article.publishedDate}</span>
+                                                </div>
+                                            </div>
+                                            <p className="text-sm text-foreground/80">{article.summary}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <div className="text-center text-muted-foreground py-10">
+                                    <p>No news available. Try refreshing.</p>
+                                </div>
+                            )}
+                        </ScrollArea>
+                    </SheetContent>
+                </Sheet>
+
+                <Card className="w-full sm:w-auto sm:min-w-[300px] shadow-none">
+                    <CardHeader className="p-3">
+                        <Label htmlFor="threshold-slider" className="text-sm font-medium flex items-center gap-2">
+                            <AlertCircle className="h-4 w-4" />
+                            Alert Threshold: <span className="text-primary font-bold">{threshold.toFixed(1)}%</span>
+                        </Label>
+                    </CardHeader>
+                    <CardContent className="p-3 pt-0">
+                        <Slider
+                            id="threshold-slider"
+                            min={0.1}
+                            max={10}
+                            step={0.1}
+                            value={[threshold]}
+                            onValueChange={(value) => setThreshold(value[0])}
+                        />
+                    </CardContent>
+                </Card>
+            </div>
         </header>
 
         <main className="flex-grow p-4 sm:p-6 lg:p-8">
@@ -516,7 +593,7 @@ export function Dashboard() {
                                             <Area type="monotone" dataKey="price" stroke="hsl(var(--primary))" fill="url(#chart-fill)" strokeWidth={2} dot={false} />
                                         </AreaChart>
                                     </ChartContainer>
-                                ) : (
+                                 ) : (
                                     <div className="text-center text-sm text-muted-foreground py-10 border rounded-md">
                                         Not enough data to display chart. At least 2 alerts are needed.
                                     </div>
@@ -583,5 +660,3 @@ export function Dashboard() {
       </div>
   );
 }
-
-    
