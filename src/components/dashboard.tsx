@@ -68,7 +68,7 @@ export function Dashboard() {
   const [selectedAlertSymbol, setSelectedAlertSymbol] = useState('all');
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
-  const [activeTab, setActiveTab] = useState('ai-summary');
+  const [activeTab, setActiveTab] = useState('daily-summary');
   const lastAlertCountRef = useRef(0);
   const alertCleanupIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const initialAlertsLoaded = useRef(false);
@@ -403,35 +403,36 @@ export function Dashboard() {
                                 {structuredSummaryData.length === 0 ? (
                                     <div className="text-center text-muted-foreground py-10 border rounded-md">No alerts triggered yet.</div>
                                 ) : (
-                                    <div className="space-y-6">
+                                    <div className="space-y-4">
                                     {structuredSummaryData.map(({ symbol, count, alerts }) => (
-                                        <div key={symbol}>
-                                        <h3 
-                                            className="font-bold hover:underline cursor-pointer"
+                                        <div 
+                                            key={symbol}
+                                            className="p-4 rounded-lg hover:bg-muted cursor-pointer transition-colors"
                                             onClick={() => handleAlertClick(symbol)}
                                         >
-                                            {symbol.replace('.P', '')} ({count} alerts)
-                                        </h3>
-                                        <hr className="my-2 border-dashed" />
-                                        <div className="space-y-2 text-sm">
-                                            {alerts.map((alert, index) => (
-                                                <div key={index} className="flex justify-between items-center">
-                                                    <div className="flex items-center gap-2">
-                                                        <span>{alert.time}:</span>
-                                                        <span className={cn(
-                                                            "font-semibold flex items-center",
-                                                            alert.percent > 0 ? 'text-green-500' : 'text-red-500'
-                                                        )}>
-                                                          {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
-                                                          {alert.percent.toFixed(2)}%
-                                                        </span>
-                                                    </div>
-                                                    <span className="text-muted-foreground text-xs">
-                                                        (${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})
-                                                    </span>
-                                                </div>
-                                            ))}
-                                        </div>
+                                          <h3 className="font-bold">
+                                              {symbol.replace('.P', '')} ({count} alerts)
+                                          </h3>
+                                          <hr className="my-2 border-dashed" />
+                                          <div className="space-y-2 text-sm">
+                                              {alerts.map((alert, index) => (
+                                                  <div key={index} className="flex justify-between items-center">
+                                                      <div className="flex items-center gap-2">
+                                                          <span>{alert.time}:</span>
+                                                          <span className={cn(
+                                                              "font-semibold flex items-center",
+                                                              alert.percent > 0 ? 'text-green-500' : 'text-red-500'
+                                                          )}>
+                                                            {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
+                                                            {alert.percent.toFixed(2)}%
+                                                          </span>
+                                                      </div>
+                                                      <span className="text-muted-foreground text-xs">
+                                                          (${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})
+                                                      </span>
+                                                  </div>
+                                              ))}
+                                          </div>
                                         </div>
                                     ))}
                                     </div>
@@ -568,5 +569,7 @@ export function Dashboard() {
       </div>
   );
 }
+
+    
 
     
