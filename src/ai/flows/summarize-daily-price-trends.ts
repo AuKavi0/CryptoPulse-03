@@ -4,7 +4,7 @@
 /**
  * @fileOverview Summarizes the daily price trends for given cryptocurrencies.
  *
- * - summarizeDailyPriceTrends - A function that summarizes the daily price trends for given cryptocurrencies.
+ * - summarizeDailyPriceTrends - A function that summarizes the daily price trends for given cryptocurracies.
  * - SummarizeDailyPriceTrendsInput - The input type for the summarizeDailyPriceTrends function.
  * - SummarizeDailyPriceTrendsOutput - The return type for the summarizeDailyPriceTrends function.
  */
@@ -41,6 +41,10 @@ const summarizeDailyPriceTrendsFlow = ai.defineFlow(
     outputSchema: SummarizeDailyPriceTrendsOutputSchema,
   },
   async (input) => {
+    if (!input.alerts || input.alerts.length === 0) {
+      return { summary: "No price alerts were provided for analysis. Please trigger some alerts before generating a summary." };
+    }
+
     const { output } = await ai.generate({
       model: 'googleai/gemini-2.5-flash',
       prompt: `You are an expert cryptocurrency analyst. Your job is to summarize the daily price trends for a given list of cryptocurrencies based on a list of price alerts.
