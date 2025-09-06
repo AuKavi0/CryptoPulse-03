@@ -27,6 +27,7 @@ type PriceData = {
 };
 
 type Alert = {
+  id: string; // Unique ID
   percent: number;
   old: number;
   new: number;
@@ -91,6 +92,7 @@ export function Dashboard() {
   
             if (Math.abs(priceChange) >= threshold && oldPriceData) {
               const newAlert: Alert = {
+                id: `${symbol}_${new Date().toISOString()}_${Math.random()}`, // Create a unique ID
                 percent: priceChange,
                 old: oldPrice,
                 new: newPrice,
@@ -116,11 +118,14 @@ export function Dashboard() {
             if (!updatedAlerts[symbol]) {
               updatedAlerts[symbol] = [];
             }
-            // Prevent adding exact duplicate alerts
-            const exists = updatedAlerts[symbol].some(
-              a => a.time === alert.time && a.new === alert.new && a.old === alert.old
-            );
-            if (!exists) {
+            // Prevent adding visually identical alerts in rapid succession
+            const lastAlert = updatedAlerts[symbol][0];
+            const isDuplicate = lastAlert &&
+              lastAlert.time === alert.time &&
+              lastAlert.new === alert.new &&
+              lastAlert.old === alert.old;
+
+            if (!isDuplicate) {
               updatedAlerts[symbol].unshift(alert);
             }
           });
@@ -156,7 +161,16 @@ export function Dashboard() {
     try {
         const savedAlerts = localStorage.getItem('cryptoPulseAlerts');
         if (savedAlerts) {
-            setAlerts(JSON.parse(savedAlerts));
+            const parsedAlerts = JSON.parse(savedAlerts);
+            // Ensure loaded alerts have unique IDs if they are from an old version
+            Object.keys(parsedAlerts).forEach(symbol => {
+                parsedAlerts[symbol].forEach((alert: Alert) => {
+                    if (!alert.id) {
+                        alert.id = `${symbol}_${new Date(alert.time).toISOString()}_${Math.random()}`;
+                    }
+                });
+            });
+            setAlerts(parsedAlerts);
         }
     } catch (error) {
         console.error("Failed to load alerts from localStorage:", error);
@@ -416,7 +430,7 @@ export function Dashboard() {
                                           <hr className="my-2 border-dashed" />
                                           <div className="space-y-2 text-sm">
                                               {alerts.map((alert, index) => (
-                                                  <div key={index} className="flex justify-between items-center">
+                                                  <div key={alert.id} className="flex justify-between items-center">
                                                       <div className="flex items-center gap-2">
                                                           <span>{alert.time}:</span>
                                                           <span className={cn(
@@ -536,9 +550,9 @@ export function Dashboard() {
                                         <div className="text-center text-muted-foreground py-10 border rounded-md">No alerts triggered yet.</div>
                                     ) : (
                                         <div className="space-y-4">
-                                            {filteredAlerts.map((alert, index) => (
+                                            {filteredAlerts.map((alert) => (
                                                 <div 
-                                                    key={index} 
+                                                    key={alert.id}
                                                     className="flex items-start gap-4 p-2 rounded-md hover:bg-muted cursor-pointer transition-colors"
                                                     onClick={() => handleAlertClick(alert.symbol)}
                                                 >
