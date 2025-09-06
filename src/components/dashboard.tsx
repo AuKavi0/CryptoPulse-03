@@ -14,7 +14,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Icons } from "@/components/icons";
-import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2, Bot, Bell } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2, Bot, Bell, Newspaper } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartConfig } from '@/components/ui/chart';
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
@@ -68,7 +68,7 @@ export function Dashboard() {
   const [selectedAlertSymbol, setSelectedAlertSymbol] = useState('all');
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
-  const [activeTab, setActiveTab] = useState('summary');
+  const [activeTab, setActiveTab] = useState('ai-summary');
   const lastAlertCountRef = useRef(0);
   const alertCleanupIntervalRef = useRef<NodeJS.Timeout | null>(null);
   
@@ -94,8 +94,8 @@ export function Dashboard() {
                 old: oldPrice,
                 new: newPrice,
                 time: new Date().toLocaleTimeString('en-US', {
-                  hour12: true,
-                  hour: 'numeric',
+                  hour12: false,
+                  hour: '2-digit',
                   minute: '2-digit',
                   second: '2-digit',
                 }),
@@ -274,6 +274,21 @@ export function Dashboard() {
 
   }, [alerts, selectedChartSymbol]);
 
+  const structuredSummaryData = useMemo(() => {
+    const groupedBySymbol = Object.entries(alerts).reduce((acc, [symbol, symbolAlerts]) => {
+      acc[symbol] = symbolAlerts.map(alert => ({...alert, symbol}));
+      return acc;
+    }, {} as Record<string, (Alert & {symbol: string})[]>);
+
+    return Object.entries(groupedBySymbol)
+      .sort(([, a], [, b]) => b.length - a.length)
+      .map(([symbol, alerts]) => ({
+        symbol,
+        count: alerts.length,
+        alerts: alerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
+      }));
+  }, [alerts]);
+
   const handleAlertClick = (symbol: string) => {
     setSelectedChartSymbol(symbol);
     setActiveTab('chart');
@@ -345,12 +360,56 @@ export function Dashboard() {
 
                 <div className="lg:col-span-2 xl:col-span-3">
                    <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                      <TabsList className="grid w-full grid-cols-3">
-                        <TabsTrigger value="summary"><Bot className="mr-2 h-4 w-4" /> AI Summary</TabsTrigger>
+                      <TabsList className="grid w-full grid-cols-4">
+                        <TabsTrigger value="daily-summary"><Newspaper className="mr-2 h-4 w-4" /> Daily Summary</TabsTrigger>
+                        <TabsTrigger value="ai-summary"><Bot className="mr-2 h-4 w-4" /> AI Summary</TabsTrigger>
                         <TabsTrigger value="chart"><LineChart className="mr-2 h-4 w-4" /> Price History</TabsTrigger>
                         <TabsTrigger value="alerts"><Bell className="mr-2 h-4 w-4" /> Price Alerts</TabsTrigger>
                       </TabsList>
-                      <TabsContent value="summary">
+                      <TabsContent value="daily-summary">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Daily Price Change Summary</CardTitle>
+                                <CardDescription>Sorted by most frequent alerts.</CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                <ScrollArea className="h-[calc(100vh-320px)]">
+                                {structuredSummaryData.length === 0 ? (
+                                    <div className="text-center text-muted-foreground py-10 border rounded-md">No alerts triggered yet.</div>
+                                ) : (
+                                    <div className="space-y-6">
+                                    {structuredSummaryData.map(({ symbol, count, alerts }) => (
+                                        <div key={symbol}>
+                                        <h3 className="font-bold">{symbol.replace('.P', '')} ({count} alerts)</h3>
+                                        <hr className="my-2 border-dashed" />
+                                        <div className="space-y-2 text-sm">
+                                            {alerts.map((alert, index) => (
+                                                <div key={index} className="flex justify-between items-center">
+                                                    <div className="flex items-center gap-2">
+                                                        <span>{alert.time}:</span>
+                                                        <span className={cn(
+                                                            "font-semibold flex items-center",
+                                                            alert.percent > 0 ? 'text-green-500' : 'text-red-500'
+                                                        )}>
+                                                          {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
+                                                          {alert.percent.toFixed(2)}%
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-muted-foreground text-xs">
+                                                        (${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        </div>
+                                    ))}
+                                    </div>
+                                )}
+                                </ScrollArea>
+                            </CardContent>
+                        </Card>
+                      </TabsContent>
+                      <TabsContent value="ai-summary">
                         <Card>
                             <CardHeader>
                                 <CardTitle>AI Daily Summary</CardTitle>
@@ -478,5 +537,3 @@ export function Dashboard() {
       </div>
   );
 }
-
-    
