@@ -17,6 +17,12 @@ export async function getSummary(input: SummarizeDailyPriceTrendsInput): Promise
     if (error instanceof z.ZodError) {
       return "There was an issue with the data format. Could not generate summary.";
     }
-    return "An unexpected error occurred while generating the summary. Please check the server logs for more details.";
+
+    let errorMessage = "An unexpected error occurred while generating the summary. Please check the server logs for more details.";
+    if (error.message) {
+      errorMessage = `An error occurred: ${error.message}`;
+    }
+    
+    return errorMessage;
   }
 }
