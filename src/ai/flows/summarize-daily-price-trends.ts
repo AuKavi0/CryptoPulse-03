@@ -34,6 +34,29 @@ export async function summarizeDailyPriceTrends(input: SummarizeDailyPriceTrends
   return summarizeDailyPriceTrendsFlow(input);
 }
 
+
+const summarizeDailyPriceTrendsPrompt = ai.definePrompt({
+    name: 'summarizeDailyPriceTrendsPrompt',
+    input: { schema: SummarizeDailyPriceTrendsInputSchema },
+    output: { schema: SummarizeDailyPriceTrendsOutputSchema },
+    prompt: `You are a cryptocurrency analyst. Your task is to provide a concise summary based *only* on the list of price alerts below.
+
+- Do not provide a general market overview.
+- Focus exclusively on the data provided in the alerts.
+- Highlight the most significant price increases and decreases.
+- Mention the symbols that were most volatile.
+- Your summary should be a single, easy-to-read paragraph.
+
+Price Alerts:
+{{#each alerts}}
+- Symbol: {{symbol}}, Time: {{time}}, Change: {{percent}}%, Old Price: {{old}}, New Price: {{new}}
+{{/each}}
+`,
+    config: {
+        temperature: 0.3,
+    },
+});
+
 const summarizeDailyPriceTrendsFlow = ai.defineFlow(
   {
     name: 'summarizeDailyPriceTrendsFlow',
@@ -45,30 +68,7 @@ const summarizeDailyPriceTrendsFlow = ai.defineFlow(
       return { summary: "No price alerts were provided for analysis. Please trigger some alerts before generating a summary." };
     }
 
-    const { output } = await ai.generate({
-      model: 'googleai/gemini-2.5-flash',
-      prompt: `You are a cryptocurrency analyst. Your task is to provide a concise summary based *only* on the list of price alerts below.
-
-      - Do not provide a general market overview.
-      - Focus exclusively on the data provided in the alerts.
-      - Highlight the most significant price increases and decreases.
-      - Mention the symbols that were most volatile.
-      - Your summary should be a single, easy-to-read paragraph.
-
-      Price Alerts:
-      {{#each alerts}}
-      - Symbol: {{symbol}}, Time: {{time}}, Change: {{percent}}%, Old Price: {{old}}, New Price: {{new}}
-      {{/each}}
-      `,
-      input,
-      output: {
-        schema: SummarizeDailyPriceTrendsOutputSchema,
-      },
-      config: {
-        temperature: 0.3,
-      }
-    });
-
+    const { output } = await summarizeDailyPriceTrendsPrompt(input);
     return output!;
   }
 );
