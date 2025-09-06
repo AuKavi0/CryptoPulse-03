@@ -70,6 +70,7 @@ export function Dashboard() {
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('summary');
   const lastAlertCountRef = useRef(0);
+  const alertCleanupIntervalRef = useRef<NodeJS.Timeout | null>(null);
   
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
     setPrices(prevPrices => {
@@ -183,6 +184,47 @@ export function Dashboard() {
     lastAlertCountRef.current = totalAlerts;
   }, [allAlerts, toast]);
 
+  useEffect(() => {
+    if (!isClient) return;
+
+    const scheduleAlertCleanup = () => {
+        const now = new Date();
+        const clearTime = new Date();
+        clearTime.setUTCHours(5, 30, 0, 0);
+
+        if (now > clearTime) {
+            clearTime.setUTCDate(now.getUTCDate() + 1);
+        }
+
+        const timeUntilClear = clearTime.getTime() - now.getTime();
+
+        const timeoutId = setTimeout(() => {
+            setAlerts({});
+            toast({
+                title: "Alerts Cleared",
+                description: "All price alerts have been automatically cleared for the day.",
+            });
+            
+            // After first cleanup, run every 24 hours
+            alertCleanupIntervalRef.current = setInterval(() => {
+                setAlerts({});
+                toast({
+                    title: "Alerts Cleared",
+                    description: "All price alerts have been automatically cleared for the day.",
+                });
+            }, 24 * 60 * 60 * 1000);
+        }, timeUntilClear);
+
+        return () => {
+            clearTimeout(timeoutId);
+            if (alertCleanupIntervalRef.current) {
+                clearInterval(alertCleanupIntervalRef.current);
+            }
+        };
+    };
+
+    return scheduleAlertCleanup();
+  }, [isClient, toast]);
 
   const handleSummarize = async () => {
     if (allAlerts.length === 0) {
@@ -436,3 +478,5 @@ export function Dashboard() {
       </div>
   );
 }
+
+    
