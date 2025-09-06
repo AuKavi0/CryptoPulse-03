@@ -71,6 +71,7 @@ export function Dashboard() {
   const [activeTab, setActiveTab] = useState('ai-summary');
   const lastAlertCountRef = useRef(0);
   const alertCleanupIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const initialAlertsLoaded = useRef(false);
   
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
     setPrices(prevPrices => {
@@ -152,6 +153,15 @@ export function Dashboard() {
   
   useEffect(() => {
     setIsClient(true);
+    try {
+        const savedAlerts = localStorage.getItem('cryptoPulseAlerts');
+        if (savedAlerts) {
+            setAlerts(JSON.parse(savedAlerts));
+        }
+    } catch (error) {
+        console.error("Failed to load alerts from localStorage:", error);
+    }
+    initialAlertsLoaded.current = true;
   }, []);
 
   const allAlerts = useMemo(() => {
@@ -163,6 +173,17 @@ export function Dashboard() {
   const showToast = useCallback((...args: Parameters<typeof toast>) => {
     toast(...args);
   }, [toast]);
+
+  // Save alerts to localStorage whenever they change
+  useEffect(() => {
+    if (isClient && initialAlertsLoaded.current) {
+        try {
+            localStorage.setItem('cryptoPulseAlerts', JSON.stringify(alerts));
+        } catch (error) {
+            console.error("Failed to save alerts to localStorage:", error);
+        }
+    }
+  }, [alerts, isClient]);
 
   useEffect(() => {
     if (!isClient) return;
@@ -542,3 +563,5 @@ export function Dashboard() {
       </div>
   );
 }
+
+    
