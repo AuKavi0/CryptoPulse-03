@@ -361,7 +361,7 @@ export function Dashboard() {
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
       }));
   }, [alerts]);
 
@@ -380,11 +380,11 @@ export function Dashboard() {
                 <Icons.logo className="h-8 w-8 text-primary" />
                 <h1 className="text-3xl font-bold text-foreground">Crypto Pulse</h1>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-stretch gap-2">
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
                     <SheetTrigger asChild>
-                        <Button variant="outline" size="icon" className="h-12 w-12">
-                            <Newspaper className="h-6 w-6" />
+                        <Button variant="outline" size="icon" className="h-auto">
+                            <Bell className="h-6 w-6" />
                             <span className="sr-only">Open News Feed</span>
                         </Button>
                     </SheetTrigger>
