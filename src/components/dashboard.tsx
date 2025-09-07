@@ -27,7 +27,7 @@ import { Input } from '@/components/ui/input';
 import { Combobox } from '@/components/ui/combobox';
 import { Badge } from '@/components/ui/badge';
 
-const MAX_HISTORY_POINTS = 300; // Approx 25 minutes of data at 5s intervals
+const MAX_HISTORY_POINTS = 720; // Approx 1 hour of data at 5s intervals
 
 
 type PriceData = {
@@ -48,6 +48,9 @@ type BinanceTickerResponse = {
     symbol: string;
     price: string;
 }[];
+
+type BinanceKlinesResponse = (string | number)[][];
+
 
 type AllSignalsState = {
     loading: boolean;
@@ -219,6 +222,39 @@ export function Dashboard() {
       });
     }
   }, [processPriceData, toast]);
+
+    const fetchInitialHistory = useCallback(async () => {
+        console.log("Fetching initial 1-hour history for all symbols...");
+        const historyPromises = SYMBOLS_TO_WATCH.map(async (symbol) => {
+            try {
+                const apiSymbol = symbol.replace('.P', '');
+                // Fetch 1-minute klines for the last hour (60 points)
+                const response = await fetch(`https://fapi.binance.com/fapi/v1/klines?symbol=${apiSymbol}&interval=1m&limit=60`);
+                if (!response.ok) return { symbol, data: [] };
+
+                const data: BinanceKlinesResponse = await response.json();
+                const history = data.map(d => ({
+                    time: new Date(d[0] as number).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }),
+                    price: Number(d[4]), // Closing price
+                }));
+                return { symbol, data: history };
+            } catch (error) {
+                console.warn(`Could not fetch initial history for ${symbol}`, error);
+                return { symbol, data: [] };
+            }
+        });
+
+        const results = await Promise.all(historyPromises);
+        const initialHistory: Record<string, { time: string; price: number }[]> = {};
+        for (const result of results) {
+            if (result) {
+                initialHistory[result.symbol] = result.data;
+            }
+        }
+        setPriceHistory(initialHistory);
+        console.log("Initial history fetched and set.");
+    }, []);
+
   
   useEffect(() => {
     setIsClient(true);
@@ -264,13 +300,15 @@ export function Dashboard() {
     }
   }, [alerts, isClient]);
 
-  useEffect(() => {
-    if (!isClient) return;
+    useEffect(() => {
+        if (!isClient) return;
 
-    fetchPrices();
-    const interval = setInterval(fetchPrices, 5000);
-    return () => clearInterval(interval);
-  }, [fetchPrices, isClient]);
+        // Fetch initial history once, then start the 5-second polling for live prices.
+        fetchInitialHistory();
+        
+        const interval = setInterval(fetchPrices, 5000);
+        return () => clearInterval(interval);
+    }, [isClient, fetchInitialHistory, fetchPrices]);
 
   const handleAlertClick = (symbol: string) => {
     setSelectedChartSymbol(symbol);
@@ -880,3 +918,6 @@ export function Dashboard() {
 
 
 
+
+
+    
