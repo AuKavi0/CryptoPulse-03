@@ -1,0 +1,138 @@
+
+"use client";
+
+import { useState } from 'react';
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Badge } from '@/components/ui/badge';
+import { Label } from '@/components/ui/label';
+import { Search, TrendingUp, Target, ShieldX } from 'lucide-react';
+import { type GenerateTradingSignalOutput } from '@/ai/flows/generate-trading-signal';
+import { getAllTradingSignals } from '@/app/actions';
+import { useToast } from "@/hooks/use-toast";
+import { cn } from '@/lib/utils';
+import { formatPriceFixed } from '../dashboard';
+
+type AllSignalsState = {
+    loading: boolean;
+    data: GenerateTradingSignalOutput[] | null;
+    error: string | null;
+};
+
+export function TradingSignalsSheet() {
+    const { toast } = useToast();
+    const [allSignals, setAllSignals] = useState<AllSignalsState>({ loading: false, data: null, error: null });
+
+    const handleScanAllSignals = async () => {
+        setAllSignals({ loading: true, data: null, error: null });
+        try {
+            const results = await getAllTradingSignals();
+            setAllSignals({ loading: false, data: results, error: null });
+        } catch (e: any) {
+            console.error("Error generating trading signals:", e);
+            setAllSignals({ loading: false, data: null, error: e.message || "An unknown error occurred." });
+            toast({
+                title: "Error Scanning Signals",
+                description: e.message || "Could not scan for trading signals.",
+                variant: "destructive"
+            });
+        }
+    };
+
+    return (
+        <Sheet>
+            <SheetTrigger asChild>
+                <Button variant="outline" className="aspect-square">
+                    <TrendingUp className="h-5 w-5" />
+                    <span className="sr-only">Open Trading Signal Generator</span>
+                </Button>
+            </SheetTrigger>
+            <SheetContent className="w-full sm:max-w-2xl">
+                <SheetHeader>
+                    <SheetTitle>Trading Signal Generator</SheetTitle>
+                    <SheetDescription>
+                        Scan all monitored symbols for potential bullish (LONG) or bearish (SHORT) signals based on technical indicators.
+                    </SheetDescription>
+                </SheetHeader>
+                <div className="py-4">
+                    <Button onClick={handleScanAllSignals} disabled={allSignals.loading} className="w-full">
+                        {allSignals.loading ? "Scanning for Signals..." : <><Search className="mr-2 h-4 w-4" /> Scan All Symbols</>}
+                    </Button>
+                </div>
+                 <ScrollArea className="h-[calc(100vh-200px)]">
+                    {allSignals.loading ? (
+                         <div className="flex items-center justify-center py-10">
+                             <p className="text-muted-foreground">Scanning market data for all symbols... This may take a minute.</p>
+                         </div>
+                    ) : allSignals.error ? (
+                        <div className="text-center text-destructive py-10 border border-destructive/50 rounded-md">
+                            <p>Error: {allSignals.error}</p>
+                        </div>
+                    ) : allSignals.data ? (
+                        allSignals.data.length > 0 ? (
+                            <div className="space-y-4">
+                            {allSignals.data.map((signal) => (
+                                <Card key={signal.asset} className={cn(
+                                    "w-full",
+                                    signal.signalType === "LONG" && "bg-green-900/20 border-green-500",
+                                    signal.signalType === "SHORT" && "bg-red-900/20 border-red-500",
+                                )}>
+                                    <CardHeader>
+                                        <CardTitle className="flex items-center justify-between">
+                                            <span>{signal.asset.replace('.P', '')} ({signal.timeframe})</span>
+                                            <Badge variant={
+                                                signal.signalType === "LONG" ? "default" : signal.signalType === "SHORT" ? "destructive" : "secondary" 
+                                            } className={cn(
+                                                signal.signalType === "LONG" && "bg-green-500 text-white",
+                                                signal.signalType === "SHORT" && "bg-red-500 text-white",
+                                            )}>
+                                                {signal.signalType.replace('_', ' ')}
+                                            </Badge>
+                                        </CardTitle>
+                                        <CardDescription className={cn(
+                                            signal.signalType === "LONG" && "text-green-400",
+                                            signal.signalType === "SHORT" && "text-red-400",
+                                        )}>{signal.reason}</CardDescription>
+                                    </CardHeader>
+                                    {signal.signalType !== "NO_SIGNAL" && (
+                                        <>
+                                            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
+                                                    <Label className="text-muted-foreground">Entry Price</Label>
+                                                    <p className="font-bold text-lg">${formatPriceFixed(signal.entry)}</p>
+                                                </div>
+                                                <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
+                                                    <Label className="text-muted-foreground flex items-center"><ShieldX className="mr-2 h-4 w-4 text-red-500" />Stop Loss</Label>
+                                                    <p className="font-bold text-lg">${formatPriceFixed(signal.sl)}</p>
+                                                </div>
+                                                <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50 md:col-span-2">
+                                                    <Label className="text-muted-foreground flex items-center"><Target className="mr-2 h-4 w-4 text-green-500" />Take Profit Targets</Label>
+                                                     <div className="flex gap-4">
+                                                        <p><span className="text-xs text-muted-foreground">TP1:</span> ${formatPriceFixed(signal.tp1)}</p>
+                                                        <p><span className="text-xs text-muted-foreground">TP2:</span> ${formatPriceFixed(signal.tp2)}</p>
+                                                     </div>
+                                                </div>
+                                            </CardContent>
+                                        </>
+                                    )}
+                                </Card>
+                            ))}
+                            </div>
+
+                        ) : (
+                            <div className="text-center text-sm text-muted-foreground py-10 w-full border rounded-md">
+                                No active signals found after scanning all symbols.
+                            </div>
+                        )
+                    ) : (
+                        <div className="text-center text-sm text-muted-foreground py-10 w-full border rounded-md">
+                            Click "Scan All Symbols" to search for trading signals.
+                        </div>
+                    )}
+                </ScrollArea>
+            </SheetContent>
+        </Sheet>
+    );
+}

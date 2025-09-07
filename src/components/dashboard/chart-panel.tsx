@@ -1,0 +1,76 @@
+
+"use client";
+
+import { useMemo } from 'react';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Combobox } from '@/components/ui/combobox';
+import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartConfig } from '@/components/ui/chart';
+import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
+import { SYMBOLS_TO_WATCH } from '@/lib/constants';
+import { formatPriceFixed } from '../dashboard';
+
+const chartConfig = {
+  price: {
+    label: "Price",
+    color: "hsl(var(--primary))",
+  },
+} satisfies ChartConfig;
+
+interface ChartPanelProps {
+    title: string;
+    description: string;
+    selectedSymbol: string;
+    onSymbolChange: (symbol: string) => void;
+    chartData: { time: string; price: number }[];
+    noDataText: string;
+}
+
+export function ChartPanel({ title, description, selectedSymbol, onSymbolChange, chartData, noDataText }: ChartPanelProps) {
+    const chartComboboxItems = useMemo(() => {
+        return SYMBOLS_TO_WATCH.map(symbol => ({
+            value: symbol,
+            label: symbol.replace('.P', '')
+        }));
+    }, []);
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>{title}</CardTitle>
+                <CardDescription>{description}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <Combobox
+                    items={chartComboboxItems}
+                    value={selectedSymbol}
+                    onChange={onSymbolChange}
+                    placeholder="Select a symbol..."
+                    searchPlaceholder="Search symbols..."
+                    notfoundtext="No symbols found."
+                    className="w-full sm:w-[300px]"
+                />
+                {chartData.length > 1 ? (
+                    <ChartContainer config={chartConfig} className="h-[250px] w-full">
+                        <AreaChart data={chartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
+                            <defs>
+                                <linearGradient id={`chart-fill-${title.toLowerCase().replace(' ', '-')}`} x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.8} />
+                                    <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0.1} />
+                                </linearGradient>
+                            </defs>
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                            <XAxis dataKey="time" tickLine={false} axisLine={false} tickMargin={8} />
+                            <YAxis domain={['dataMin', 'dataMax']} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: number) => `$${formatPriceFixed(value)}`} />
+                            <Tooltip content={<ChartTooltipContent formatter={(value) => `$${formatPriceFixed(value as number)}`} labelFormatter={(label) => `Time: ${label}`} />} />
+                            <Area type="monotone" dataKey="price" stroke="hsl(var(--primary))" fill={`url(#chart-fill-${title.toLowerCase().replace(' ', '-')})`} strokeWidth={2} dot={false} />
+                        </AreaChart>
+                    </ChartContainer>
+                 ) : (
+                    <div className="text-center text-sm text-muted-foreground py-10 border rounded-md">
+                        {noDataText}
+                    </div>
+                )}
+            </CardContent>
+        </Card>
+    );
+}

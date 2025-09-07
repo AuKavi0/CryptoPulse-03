@@ -36,7 +36,7 @@ const GenerateTradingSignalOutputSchema = z.object({
   asset: z.string().describe("The asset for which the signal was generated."),
   timeframe: z.string().describe("The timeframe used for analysis."),
   entry: z.number().nullable().describe("The suggested entry price."),
-  tp1: z.number().nullable().describe("The first take-profit target."),
+tp1: z.number().nullable().describe("The first take-profit target."),
   tp2: z.number().nullable().describe("The second take-profit target."),
   sl: z.number().nullable().describe("The suggested stop-loss price."),
   reason: z.string().describe("A brief explanation of why the signal was or was not generated.")
@@ -47,7 +47,8 @@ async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | 
     const fetch = (await import('node-fetch')).default;
     try {
         const apiSymbol = symbol.replace('.P', '');
-        const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${apiSymbol}&interval=${timeframe}&limit=200`;
+        const baseUrl = process.env.NEXT_PUBLIC_BINANCE_API_URL || 'https://fapi.binance.com';
+        const url = `${baseUrl}/fapi/v1/klines?symbol=${apiSymbol}&interval=${timeframe}&limit=200`;
         const response = await fetch(url);
         if (!response.ok) {
             // It's common for symbols to not be found, so we don't log this as a hard error.
@@ -182,12 +183,10 @@ const generateTradingSignalFlow = ai.defineFlow(
 
 
 // --- Flow to scan all symbols ---
-
 const AllSignalsOutputSchema = z.object({
     signals: z.array(GenerateTradingSignalOutputSchema).describe('A list of all active trading signals found.')
 });
 export type AllSignalsOutput = z.infer<typeof AllSignalsOutputSchema>;
-
 
 export async function generateAllTradingSignals(): Promise<AllSignalsOutput> {
   return generateAllTradingSignalsFlow();
