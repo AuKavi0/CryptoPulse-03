@@ -555,7 +555,7 @@ export function Dashboard() {
                                     <div className="text-center text-muted-foreground py-10 border rounded-md">No alerts triggered yet.</div>
                                 ) : (
                                     <div className="space-y-4">
-                                    {structuredSummaryData.map(({ symbol, count, alerts: symbolAlerts }) => (
+                                    {structuredSummaryData.map(({ symbol, count, alerts }) => (
                                         <div 
                                             key={symbol}
                                             className="p-4 rounded-lg hover:bg-muted cursor-pointer transition-colors"
@@ -566,7 +566,7 @@ export function Dashboard() {
                                           </h3>
                                           <hr className="my-2 border-dashed" />
                                           <div className="space-y-2 text-sm">
-                                              {symbolAlerts.map((alert) => (
+                                              {alerts.map((alert) => (
                                                   <div key={alert.id} className="flex justify-between items-center">
                                                       <div className="flex items-center gap-2">
                                                           <span>{alert.time}:</span>

@@ -10,8 +10,8 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        body: ['"Space Grotesk"', 'sans-serif'],
-        headline: ['"Space Grotesk"', 'sans-serif'],
+        body: ['"Lucida Console"', '"Courier New"', 'monospace'],
+        headline: ['"Lucida Console"', '"Courier New"', 'monospace'],
         code: ['monospace'],
       },
       typography: ({ theme }: { theme: (path: string) => string }) => ({
