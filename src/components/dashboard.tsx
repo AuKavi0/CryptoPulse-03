@@ -417,6 +417,95 @@ export function Dashboard() {
                 <h1 className="text-3xl font-bold text-foreground">Crypto Pulse</h1>
             </div>
             <div className="flex w-full sm:w-auto items-stretch sm:items-center justify-end gap-2">
+                <Sheet>
+                    <SheetTrigger asChild>
+                        <Button variant="outline" className="aspect-square">
+                            <TrendingUp className="h-5 w-5" />
+                            <span className="sr-only">Open Trading Signal Generator</span>
+                        </Button>
+                    </SheetTrigger>
+                    <SheetContent className="w-full sm:max-w-md">
+                        <SheetHeader>
+                            <SheetTitle>Trading Signal Generator</SheetTitle>
+                            <SheetDescription>
+                                Analyze a symbol for potential bullish (LONG) or bearish (SHORT) signals based on technical indicators.
+                            </SheetDescription>
+                        </SheetHeader>
+                        <div className="py-4 space-y-4">
+                           <Combobox
+                                items={chartComboboxItems}
+                                value={selectedSignalSymbol}
+                                onChange={setSelectedSignalSymbol}
+                                placeholder="Select a symbol..."
+                                searchPlaceholder="Search symbols..."
+                                notfoundtext="No symbols found."
+                                className="w-full"
+                            />
+                            <Button onClick={handleAnalyzeSignal} disabled={tradingSignal.loading} className="w-full">
+                                {tradingSignal.loading ? "Analyzing..." : <><TrendingUp className="mr-2 h-4 w-4" /> Analyze</>}
+                            </Button>
+                        </div>
+                        {tradingSignal.loading ? (
+                             <div className="flex items-center justify-center py-10">
+                                 <p className="text-muted-foreground">Analyzing market data...</p>
+                             </div>
+                        ) : tradingSignal.error ? (
+                            <div className="text-center text-destructive py-10 border border-destructive/50 rounded-md">
+                                <p>Error: {tradingSignal.error}</p>
+                            </div>
+                        ) : tradingSignal.data ? (
+                            <Card className={cn(
+                                "w-full",
+                                tradingSignal.data.signalType === "LONG" && "bg-green-900/20 border-green-500",
+                                tradingSignal.data.signalType === "SHORT" && "bg-red-900/20 border-red-500",
+                            )}>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center justify-between">
+                                        <span>{tradingSignal.data.asset.replace('.P', '')} ({tradingSignal.data.timeframe})</span>
+                                        <Badge variant={
+                                            tradingSignal.data.signalType === "LONG" ? "default" : tradingSignal.data.signalType === "SHORT" ? "destructive" : "secondary" 
+                                        } className={cn(
+                                            tradingSignal.data.signalType === "LONG" && "bg-green-500 text-white",
+                                            tradingSignal.data.signalType === "SHORT" && "bg-red-500 text-white",
+                                        )}>
+                                            {tradingSignal.data.signalType.replace('_', ' ')}
+                                        </Badge>
+                                    </CardTitle>
+                                    <CardDescription className={cn(
+                                        tradingSignal.data.signalType === "LONG" && "text-green-400",
+                                        tradingSignal.data.signalType === "SHORT" && "text-red-400",
+                                    )}>{tradingSignal.data.reason}</CardDescription>
+                                </CardHeader>
+                                {tradingSignal.data.signalType !== "NO_SIGNAL" && (
+                                    <>
+                                        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
+                                                <Label className="text-muted-foreground">Entry Price</Label>
+                                                <p className="font-bold text-lg">${formatPriceFixed(tradingSignal.data.entry)}</p>
+                                            </div>
+                                            <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
+                                                <Label className="text-muted-foreground flex items-center"><ShieldX className="mr-2 h-4 w-4 text-red-500" />Stop Loss</Label>
+                                                <p className="font-bold text-lg">${formatPriceFixed(tradingSignal.data.sl)}</p>
+                                            </div>
+                                            <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50 md:col-span-2">
+                                                <Label className="text-muted-foreground flex items-center"><Target className="mr-2 h-4 w-4 text-green-500" />Take Profit Targets</Label>
+                                                 <div className="flex gap-4">
+                                                    <p><span className="text-xs text-muted-foreground">TP1:</span> ${formatPriceFixed(tradingSignal.data.tp1)}</p>
+                                                    <p><span className="text-xs text-muted-foreground">TP2:</span> ${formatPriceFixed(tradingSignal.data.tp2)}</p>
+                                                 </div>
+                                            </div>
+                                        </CardContent>
+                                    </>
+                                )}
+                            </Card>
+                        ) : (
+                            <div className="text-center text-sm text-muted-foreground py-10 w-full border rounded-md">
+                                Select a symbol and click "Analyze" to see a trading signal.
+                            </div>
+                        )}
+                    </SheetContent>
+                </Sheet>
+
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
                     <SheetTrigger asChild>
                         <Button variant="outline" className="aspect-square">
@@ -543,10 +632,9 @@ export function Dashboard() {
 
                 <div className="lg:col-span-2 xl:col-span-3">
                    <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                      <TabsList className="grid w-full grid-cols-6">
+                      <TabsList className="grid w-full grid-cols-5">
                         <TabsTrigger value="daily-summary"><Newspaper className="mr-2 h-4 w-4" /> Daily Summary</TabsTrigger>
                         <TabsTrigger value="ai-summary"><Bot className="mr-2 h-4 w-4" /> AI Summary</TabsTrigger>
-                        <TabsTrigger value="trading-signals"><TrendingUp className="mr-2 h-4 w-4" /> Trading Signals</TabsTrigger>
                         <TabsTrigger value="real-time-chart"><LineChart className="mr-2 h-4 w-4" /> Real-time Chart</TabsTrigger>
                         <TabsTrigger value="price-history"><BarChart className="mr-2 h-4 w-4" /> Alert History Chart</TabsTrigger>
                         <TabsTrigger value="alerts"><Bell className="mr-2 h-4 w-4" /> Price Alerts</TabsTrigger>
@@ -625,88 +713,6 @@ export function Dashboard() {
                                 ) : (
                                     <div className="text-center text-sm text-muted-foreground py-4 w-full border rounded-md">
                                         Generate a summary to see it here.
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-                      </TabsContent>
-                      <TabsContent value="trading-signals">
-                        <Card>
-                           <CardHeader>
-                             <CardTitle>Trading Signal Generator</CardTitle>
-                             <CardDescription>Analyze a symbol for potential bullish (LONG) or bearish (SHORT) signals based on technical indicators.</CardDescription>
-                           </CardHeader>
-                            <CardContent className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                                <Combobox
-                                    items={chartComboboxItems}
-                                    value={selectedSignalSymbol}
-                                    onChange={setSelectedSignalSymbol}
-                                    placeholder="Select a symbol..."
-                                    searchPlaceholder="Search symbols..."
-                                    notfoundtext="No symbols found."
-                                    className="w-full sm:w-[300px]"
-                                />
-                                <Button onClick={handleAnalyzeSignal} disabled={tradingSignal.loading} className="w-full sm:w-auto">
-                                    {tradingSignal.loading ? "Analyzing..." : <><TrendingUp className="mr-2 h-4 w-4" /> Analyze</>}
-                                </Button>
-                            </CardContent>
-                            <CardContent>
-                                {tradingSignal.loading ? (
-                                     <div className="flex items-center justify-center py-10">
-                                         <p className="text-muted-foreground">Analyzing market data...</p>
-                                     </div>
-                                ) : tradingSignal.error ? (
-                                    <div className="text-center text-destructive py-10 border border-destructive/50 rounded-md">
-                                        <p>Error: {tradingSignal.error}</p>
-                                    </div>
-                                ) : tradingSignal.data ? (
-                                    <Card className={cn(
-                                        "w-full",
-                                        tradingSignal.data.signalType === "LONG" && "bg-green-900/20 border-green-500",
-                                        tradingSignal.data.signalType === "SHORT" && "bg-red-900/20 border-red-500",
-                                    )}>
-                                        <CardHeader>
-                                            <CardTitle className="flex items-center justify-between">
-                                                <span>{tradingSignal.data.asset.replace('.P', '')} ({tradingSignal.data.timeframe})</span>
-                                                <Badge variant={
-                                                    tradingSignal.data.signalType === "LONG" ? "default" : tradingSignal.data.signalType === "SHORT" ? "destructive" : "secondary" 
-                                                } className={cn(
-                                                    tradingSignal.data.signalType === "LONG" && "bg-green-500 text-white",
-                                                    tradingSignal.data.signalType === "SHORT" && "bg-red-500 text-white",
-                                                )}>
-                                                    {tradingSignal.data.signalType.replace('_', ' ')}
-                                                </Badge>
-                                            </CardTitle>
-                                            <CardDescription className={cn(
-                                                tradingSignal.data.signalType === "LONG" && "text-green-400",
-                                                tradingSignal.data.signalType === "SHORT" && "text-red-400",
-                                            )}>{tradingSignal.data.reason}</CardDescription>
-                                        </CardHeader>
-                                        {tradingSignal.data.signalType !== "NO_SIGNAL" && (
-                                            <>
-                                                <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                                    <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
-                                                        <Label className="text-muted-foreground">Entry Price</Label>
-                                                        <p className="font-bold text-lg">${formatPriceFixed(tradingSignal.data.entry)}</p>
-                                                    </div>
-                                                    <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
-                                                        <Label className="text-muted-foreground flex items-center"><Target className="mr-2 h-4 w-4 text-green-500" />Take Profit Targets</Label>
-                                                         <div className="flex gap-4">
-                                                            <p><span className="text-xs text-muted-foreground">TP1:</span> ${formatPriceFixed(tradingSignal.data.tp1)}</p>
-                                                            <p><span className="text-xs text-muted-foreground">TP2:</span> ${formatPriceFixed(tradingSignal.data.tp2)}</p>
-                                                         </div>
-                                                    </div>
-                                                    <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
-                                                        <Label className="text-muted-foreground flex items-center"><ShieldX className="mr-2 h-4 w-4 text-red-500" />Stop Loss</Label>
-                                                        <p className="font-bold text-lg">${formatPriceFixed(tradingSignal.data.sl)}</p>
-                                                    </div>
-                                                </CardContent>
-                                            </>
-                                        )}
-                                    </Card>
-                                ) : (
-                                    <div className="text-center text-sm text-muted-foreground py-10 w-full border rounded-md">
-                                        Select a symbol and click "Analyze" to see a trading signal.
                                     </div>
                                 )}
                             </CardContent>
@@ -859,6 +865,7 @@ export function Dashboard() {
     
 
     
+
 
 
 
