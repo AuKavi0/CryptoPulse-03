@@ -18,7 +18,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Icons } from "@/components/icons";
-import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2, Bot, Bell, Newspaper, Clock, Building2, Search } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2, Bot, Bell, Newspaper, Clock, Building2, Search, BarChart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartConfig } from '@/components/ui/chart';
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
@@ -268,10 +268,15 @@ export function Dashboard() {
     setSelectedChartSymbol(symbol);
     setActiveTab('price-history');
   };
+  
+  const handleSymbolClick = (symbol: string) => {
+    setSelectedChartSymbol(symbol);
+    setActiveTab('real-time-chart');
+  };
 
   const handleToastClick = useCallback((symbol: string) => {
     setSelectedChartSymbol(symbol);
-    setActiveTab('price-history');
+    setActiveTab('real-time-chart');
   }, []);
 
   useEffect(() => {
@@ -341,6 +346,9 @@ export function Dashboard() {
 
   }, [alerts, selectedChartSymbol]);
 
+  const realTimeChartData = useMemo(() => {
+    return priceHistory[selectedChartSymbol] || [];
+  }, [priceHistory, selectedChartSymbol]);
 
   const structuredSummaryData = useMemo(() => {
     const groupedBySymbol = Object.entries(alerts).reduce((acc, [symbol, symbolAlerts]) => {
@@ -353,15 +361,9 @@ export function Dashboard() {
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
       }));
   }, [alerts]);
-
-
-  const handleSymbolClick = (symbol: string) => {
-    setSelectedChartSymbol(symbol);
-    setActiveTab('price-history');
-  };
 
 
   const filteredSymbols = useMemo(() => {
@@ -381,8 +383,8 @@ export function Dashboard() {
             <div className="flex items-center gap-2">
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
                     <SheetTrigger asChild>
-                        <Button variant="outline" size="icon">
-                            <Newspaper className="h-5 w-5" />
+                        <Button variant="outline" size="icon" className="h-12 w-12">
+                            <Newspaper className="h-6 w-6" />
                             <span className="sr-only">Open News Feed</span>
                         </Button>
                     </SheetTrigger>
@@ -505,17 +507,18 @@ export function Dashboard() {
 
                 <div className="lg:col-span-2 xl:col-span-3">
                    <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                      <TabsList className="grid w-full grid-cols-4">
+                      <TabsList className="grid w-full grid-cols-5">
                         <TabsTrigger value="daily-summary"><Newspaper className="mr-2 h-4 w-4" /> Daily Summary</TabsTrigger>
                         <TabsTrigger value="ai-summary"><Bot className="mr-2 h-4 w-4" /> AI Summary</TabsTrigger>
-                        <TabsTrigger value="price-history"><LineChart className="mr-2 h-4 w-4" /> Price History</TabsTrigger>
+                        <TabsTrigger value="real-time-chart"><LineChart className="mr-2 h-4 w-4" /> Real-time Chart</TabsTrigger>
+                        <TabsTrigger value="price-history"><BarChart className="mr-2 h-4 w-4" /> Alert History Chart</TabsTrigger>
                         <TabsTrigger value="alerts"><Bell className="mr-2 h-4 w-4" /> Price Alerts</TabsTrigger>
                       </TabsList>
                       <TabsContent value="daily-summary">
                         <Card>
                             <CardHeader>
                                 <CardTitle>Daily Price Change Summary</CardTitle>
-                                <CardDescription>Sorted by most frequent alerts. Click to see price history.</CardDescription>
+                                <CardDescription>Sorted by most frequent alerts. Click to see alert-based price history.</CardDescription>
                             </CardHeader>
                             <CardContent>
                                 <ScrollArea className="h-[calc(100vh-320px)]">
@@ -590,10 +593,53 @@ export function Dashboard() {
                             </CardContent>
                         </Card>
                       </TabsContent>
+                       <TabsContent value="real-time-chart">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Real-time Price Chart</CardTitle>
+                                <CardDescription>Live price movements for the selected symbol, updated every 5 seconds.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <Select value={selectedChartSymbol} onValueChange={setSelectedChartSymbol}>
+                                    <SelectTrigger className="w-full sm:w-[300px]">
+                                        <SelectValue placeholder="Select a symbol" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <ScrollArea className="h-64">
+                                        {SYMBOLS_TO_WATCH.map(s => (
+                                            <SelectItem key={s} value={s}>{s}</SelectItem>
+                                        ))}
+                                        </ScrollArea>
+                                    </SelectContent>
+                                </Select>
+                                {realTimeChartData.length > 1 ? (
+                                    <ChartContainer config={chartConfig} className="h-[250px] w-full">
+                                        <AreaChart data={realTimeChartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
+                                            <defs>
+                                                <linearGradient id="chart-fill-realtime" x1="0" y1="0" x2="0" y2="1">
+                                                    <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.8} />
+                                                    <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0.1} />
+                                                </linearGradient>
+                                            </defs>
+                                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                                            <XAxis dataKey="time" tickLine={false} axisLine={false} tickMargin={8} />
+                                            <YAxis domain={['dataMin', 'dataMax']} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: number) => `$${formatPriceFixed(value)}`} />
+                                            <Tooltip content={<ChartTooltipContent formatter={(value) => `$${formatPriceFixed(value as number)}`} labelFormatter={(label) => `Time: ${label}`} />} />
+                                            <Area type="monotone" dataKey="price" stroke="hsl(var(--primary))" fill="url(#chart-fill-realtime)" strokeWidth={2} dot={false} />
+                                        </AreaChart>
+                                    </ChartContainer>
+                                 ) : (
+                                    <div className="text-center text-sm text-muted-foreground py-10 border rounded-md">
+                                        Waiting for price data...
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                      </TabsContent>
                       <TabsContent value="price-history">
                         <Card>
                             <CardHeader>
-                                <CardTitle>Price History Chart</CardTitle>
+                                <CardTitle>Alert History Chart</CardTitle>
                                 <CardDescription>Historical price chart based on triggered alerts.</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
@@ -637,7 +683,7 @@ export function Dashboard() {
                         <Card>
                             <CardHeader>
                                 <CardTitle>Price Alerts</CardTitle>
-                                <CardDescription>Significant price movements based on your threshold. Click to see price history.</CardDescription>
+                                <CardDescription>Significant price movements based on your threshold. Click to see alert-based price history.</CardDescription>
                                 <div className="flex items-center gap-2 pt-2">
                                 <Select value={selectedAlertSymbol} onValueChange={setSelectedAlertSymbol}>
                                     <SelectTrigger className="w-full">
@@ -696,3 +742,6 @@ export function Dashboard() {
       </div>
   );
 }
+
+
+    
