@@ -1,5 +1,34 @@
-# Firebase Studio
+# Crypto Pulse: AI-Powered Crypto Monitoring Dashboard
 
-This is a NextJS starter in Firebase Studio.
+Welcome to Crypto Pulse, a comprehensive, real-time cryptocurrency monitoring dashboard designed to provide traders and enthusiasts with an edge in the fast-paced crypto market. This application combines live data feeds, customizable alerts, and powerful AI-driven analysis into a single, intuitive interface.
 
-To get started, take a look at src/app/page.tsx.
+## Key Features
+
+### 1. Live Price Tracking
+- **Real-time Data**: Connects directly to the Binance API to stream live prices for over 400 cryptocurrency perpetual symbols.
+- **Searchable List**: The main view includes a live-updating list of all monitored symbols, which can be instantly filtered using the search bar.
+
+### 2. Customizable Price Change Alerts
+- **Threshold Slider**: A simple slider in the header allows you to set a percentage threshold (e.g., 0.5%).
+- **Automatic Alerts**: The app automatically generates and displays an alert whenever a symbol's price moves more than your set threshold within a 5-second interval.
+- **Local Storage**: All triggered alerts are saved to your browser's local storage, so your session data persists.
+
+### 3. Interactive Charts
+- **Real-time Chart**: Click any symbol in the live price list to view a chart displaying its price movements over the last hour.
+- **Alert History Chart**: Click on any alert in the "Price Alerts" or "Daily Summary" tabs to see a historical chart constructed from all the price points of previously triggered alerts for that specific symbol.
+
+### 4. AI-Powered Analysis & Summaries
+
+- **AI Daily Summary**:
+  - With a single click, you can ask a GenAI model to analyze all the price alerts generated throughout the day.
+  - It returns a concise, human-readable paragraph summarizing the day's most significant market movements and volatility.
+
+- **Financial News Feed**:
+  - A slide-out panel provides an AI-generated feed of financial news summaries.
+  - The AI acts as a correspondent, generating relevant news based on key economic indicators that influence the market (e.g., Federal Reserve policy, inflation data).
+
+- **Advanced Trading Signal Generator**:
+  - This is the application's most powerful feature. It moves beyond simple price changes to perform sophisticated technical analysis.
+  - A server-side Genkit flow scans all 400+ symbols simultaneously, calculating indicators like **EMA (Exponential Moving Average)**, **RSI (Relative Strength Index)**, **ATR (Average True Range)**, and **Volume**.
+  - It identifies potential **`LONG`** (buy) or **`SHORT`** (sell) signals based on proven trading strategies (e.g., EMA crossovers confirmed by RSI and volume).
+  - Results are presented in a clean, actionable format, including the suggested **entry price**, two **take-profit targets**, and a calculated **stop-loss level**.
