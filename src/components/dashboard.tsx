@@ -370,7 +370,7 @@ export function Dashboard() {
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
       }));
   }, [alerts]);
 
@@ -384,7 +384,7 @@ export function Dashboard() {
 
   return (
       <div className="flex flex-col min-h-screen bg-background">
-        <header className="sticky top-0 z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-4 sm:p-6 border-b bg-background/80 backdrop-blur-sm">
+        <header className="sticky top-0 z-10 flex flex-col sm:flex-row justify-between items-start sm:items-stretch gap-4 p-4 sm:p-6 border-b bg-background/80 backdrop-blur-sm">
             <div className="flex items-center gap-3">
                 <Icons.logo className="h-8 w-8 text-primary" />
                 <h1 className="text-3xl font-bold text-foreground">Crypto Pulse</h1>
@@ -392,7 +392,7 @@ export function Dashboard() {
             <div className="flex w-full sm:w-auto items-stretch sm:items-center justify-end gap-2">
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
                     <SheetTrigger asChild>
-                        <Button variant="outline" className="h-full aspect-square">
+                        <Button variant="outline" className="aspect-square">
                             <Bell className="h-5 w-5" />
                             <span className="sr-only">Open News Feed</span>
                         </Button>
@@ -516,7 +516,7 @@ export function Dashboard() {
 
                 <div className="lg:col-span-2 xl:col-span-3">
                    <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                      <TabsList className="grid w-full grid-cols-5">
+                      <TabsList className="grid w-full grid-cols-5 bg-transparent p-0">
                         <TabsTrigger value="daily-summary"><Newspaper className="mr-2 h-4 w-4" /> Daily Summary</TabsTrigger>
                         <TabsTrigger value="ai-summary"><Bot className="mr-2 h-4 w-4" /> AI Summary</TabsTrigger>
                         <TabsTrigger value="real-time-chart"><LineChart className="mr-2 h-4 w-4" /> Real-time Chart</TabsTrigger>
@@ -609,15 +609,16 @@ export function Dashboard() {
                                 <CardDescription>Live price movements for the selected symbol, updated every 5 seconds.</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <div className="relative">
-                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                    <Input
-                                        placeholder="Search symbol..."
-                                        className="pl-9 w-full sm:w-[300px]"
-                                        value={selectedChartSymbol}
-                                        onChange={(e) => setSelectedChartSymbol(e.target.value.toUpperCase())}
-                                    />
-                                </div>
+                                <Select value={selectedChartSymbol} onValueChange={setSelectedChartSymbol}>
+                                    <SelectTrigger className="w-full sm:w-[300px]">
+                                        <SelectValue placeholder="Select a symbol" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {SYMBOLS_TO_WATCH.map(symbol => (
+                                            <SelectItem key={symbol} value={symbol}>{symbol.replace('.P', '')}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                                 {realTimeChartData.length > 1 ? (
                                     <ChartContainer config={chartConfig} className="h-[250px] w-full">
                                         <AreaChart data={realTimeChartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
@@ -649,15 +650,16 @@ export function Dashboard() {
                                 <CardDescription>Historical price chart based on triggered alerts.</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <div className="relative">
-                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                    <Input
-                                        placeholder="Search symbol..."
-                                        className="pl-9 w-full sm:w-[300px]"
-                                        value={selectedChartSymbol}
-                                        onChange={(e) => setSelectedChartSymbol(e.target.value.toUpperCase())}
-                                    />
-                                </div>
+                                <Select value={selectedChartSymbol} onValueChange={setSelectedChartSymbol}>
+                                    <SelectTrigger className="w-full sm:w-[300px]">
+                                        <SelectValue placeholder="Select a symbol" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {SYMBOLS_TO_WATCH.map(symbol => (
+                                            <SelectItem key={symbol} value={symbol}>{symbol.replace('.P', '')}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                                 {alertChartData.length > 1 ? (
                                     <ChartContainer config={chartConfig} className="h-[250px] w-full">
                                         <AreaChart data={alertChartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
@@ -753,6 +755,7 @@ export function Dashboard() {
     
 
     
+
 
 
 
