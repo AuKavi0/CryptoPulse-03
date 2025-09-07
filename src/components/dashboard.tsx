@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -126,7 +127,7 @@ export function Dashboard() {
 
                     if (Math.abs(priceChange) >= threshold && oldPriceData) {
                         const newAlert: Alert = {
-                            id: `${symbol}_${new Date().toISOString()}_${Math.random()}`,
+                            id: `${symbol}_${Date.now()}_${Math.random()}`,
                             percent: priceChange,
                             old: oldPrice,
                             new: newPrice,
@@ -203,7 +204,7 @@ export function Dashboard() {
             Object.keys(parsedAlerts).forEach(symbol => {
                 parsedAlerts[symbol].forEach((alert: Alert) => {
                     if (!alert.id) {
-                        alert.id = `${symbol}_${new Date(alert.time).toISOString()}_${Math.random()}`;
+                        alert.id = `${symbol}_${Date.now()}_${Math.random()}`;
                     }
                 });
             });
@@ -243,6 +244,16 @@ export function Dashboard() {
     return () => clearInterval(interval);
   }, [fetchPrices, isClient]);
 
+  const handleAlertClick = (symbol: string) => {
+    setSelectedChartSymbol(symbol);
+    setActiveTab('alert-chart');
+  };
+
+  const handleToastClick = useCallback((symbol: string) => {
+    setSelectedChartSymbol(symbol);
+    setActiveTab('alert-chart');
+  }, []);
+
   useEffect(() => {
     const totalAlerts = allAlerts.length;
     if (totalAlerts > lastAlertCountRef.current) {
@@ -253,13 +264,13 @@ export function Dashboard() {
                 description: `Change of ${latestAlert.percent.toFixed(2)}% detected.`,
                 variant: "default",
                 onClick: () => {
-                  handleAlertClick(latestAlert.symbol);
+                  handleToastClick(latestAlert.symbol);
                 }
             });
         }
     }
     lastAlertCountRef.current = totalAlerts;
-  }, [allAlerts, showToast]);
+  }, [allAlerts, showToast, handleToastClick]);
 
   const handleSummarize = async () => {
     if (allAlerts.length === 0) {
@@ -328,10 +339,6 @@ export function Dashboard() {
       }));
   }, [alerts]);
 
-  const handleAlertClick = (symbol: string) => {
-    setSelectedChartSymbol(symbol);
-    setActiveTab('alert-chart');
-  };
 
   const handleSymbolClick = (symbol: string) => {
     setSelectedRealtimeChartSymbol(symbol);
@@ -702,5 +709,7 @@ export function Dashboard() {
       </div>
   );
 }
+
+    
 
     
