@@ -75,7 +75,6 @@ export function Dashboard() {
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('daily-summary');
   const lastAlertCountRef = useRef(0);
-  const alertCleanupTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const initialAlertsLoaded = useRef(false);
   const [newsFeed, setNewsFeed] = useState<{ loading: boolean, articles: NewsArticle[] }>({ loading: false, articles: [] });
 
@@ -247,44 +246,6 @@ export function Dashboard() {
     }
     lastAlertCountRef.current = totalAlerts;
   }, [allAlerts, showToast, setSelectedChartSymbol]);
-
-  const scheduleAlertCleanup = useCallback(() => {
-    if (alertCleanupTimeoutRef.current) {
-        clearTimeout(alertCleanupTimeoutRef.current);
-    }
-
-    const now = new Date();
-    const clearTime = new Date();
-    clearTime.setUTCHours(5, 30, 0, 0);
-
-    if (now > clearTime) {
-        clearTime.setUTCDate(now.getUTCDate() + 1);
-    }
-
-    const timeUntilClear = clearTime.getTime() - now.getTime();
-
-    alertCleanupTimeoutRef.current = setTimeout(() => {
-        setAlerts({});
-        showToast({
-            title: "Alerts Cleared",
-            description: "All price alerts have been automatically cleared for the day.",
-        });
-        // Reschedule for the next day
-        scheduleAlertCleanup();
-    }, timeUntilClear);
-  }, [showToast]);
-
-  useEffect(() => {
-      if (isClient) {
-          scheduleAlertCleanup();
-      }
-
-      return () => {
-          if (alertCleanupTimeoutRef.current) {
-              clearTimeout(alertCleanupTimeoutRef.current);
-          }
-      };
-  }, [isClient, scheduleAlertCleanup]);
 
   const handleSummarize = async () => {
     if (allAlerts.length === 0) {
