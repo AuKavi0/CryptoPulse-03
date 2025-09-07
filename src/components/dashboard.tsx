@@ -361,7 +361,7 @@ export function Dashboard() {
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
       }));
   }, [alerts]);
 
@@ -380,10 +380,10 @@ export function Dashboard() {
                 <Icons.logo className="h-8 w-8 text-primary" />
                 <h1 className="text-3xl font-bold text-foreground">Crypto Pulse</h1>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex w-full sm:w-auto items-stretch sm:items-center justify-end gap-2">
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
                     <SheetTrigger asChild>
-                        <Button variant="outline" size="icon">
+                        <Button variant="outline" size="icon" className="h-full aspect-square">
                             <Bell className="h-5 w-5" />
                             <span className="sr-only">Open News Feed</span>
                         </Button>
@@ -434,7 +434,7 @@ export function Dashboard() {
                     </SheetContent>
                 </Sheet>
 
-                <Card className="w-full sm:w-auto sm:min-w-[300px] shadow-none">
+                <Card className="sm:min-w-[300px] shadow-none">
                     <CardHeader className="p-3">
                         <Label htmlFor="threshold-slider" className="text-sm font-medium flex items-center gap-2">
                             <AlertCircle className="h-4 w-4" />
@@ -748,5 +748,6 @@ export function Dashboard() {
     
 
     
+
 
 
