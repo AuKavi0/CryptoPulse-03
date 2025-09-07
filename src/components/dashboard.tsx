@@ -17,12 +17,13 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Icons } from "@/components/icons";
-import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2, Bot, Bell, Newspaper, Clock, Building2 } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2, Bot, Bell, Newspaper, Clock, Building2, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartConfig } from '@/components/ui/chart';
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Input } from '@/components/ui/input';
 
 
 type PriceData = {
@@ -77,6 +78,7 @@ export function Dashboard() {
   const lastAlertCountRef = useRef(0);
   const initialAlertsLoaded = useRef(false);
   const [newsFeed, setNewsFeed] = useState<{ loading: boolean, articles: NewsArticle[] }>({ loading: false, articles: [] });
+  const [symbolSearch, setSymbolSearch] = useState("");
 
   const fetchNews = useCallback(async () => {
     setNewsFeed({ loading: true, articles: [] });
@@ -315,6 +317,12 @@ export function Dashboard() {
     setActiveTab('chart');
   };
 
+  const filteredSymbols = useMemo(() => {
+    return SYMBOLS_TO_WATCH.filter(symbol => 
+      symbol.toLowerCase().includes(symbolSearch.toLowerCase())
+    );
+  }, [symbolSearch]);
+
   return (
       <div className="flex flex-col min-h-screen bg-background font-body">
         <header className="sticky top-0 z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-4 sm:p-6 border-b bg-background/80 backdrop-blur-sm">
@@ -405,11 +413,20 @@ export function Dashboard() {
                         <CardHeader>
                             <CardTitle>Live Prices</CardTitle>
                             <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols.</CardDescription>
+                            <div className="relative pt-2">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                <Input
+                                    placeholder="Search symbols..."
+                                    className="pl-9"
+                                    value={symbolSearch}
+                                    onChange={(e) => setSymbolSearch(e.target.value)}
+                                />
+                            </div>
                         </CardHeader>
                         <CardContent className="flex-grow p-0">
-                            <ScrollArea className="h-[calc(100vh-240px)]">
+                            <ScrollArea className="h-[calc(100vh-295px)]">
                                 <div className="grid grid-cols-1 gap-4 p-6 pt-0">
-                                    {SYMBOLS_TO_WATCH.map(symbol => (
+                                    {filteredSymbols.map(symbol => (
                                         <Card key={symbol} className="bg-card/50">
                                             <CardHeader className="flex flex-row items-center justify-between pb-2">
                                                 <CardTitle className="text-base">{symbol.replace('.P', '')}</CardTitle>
