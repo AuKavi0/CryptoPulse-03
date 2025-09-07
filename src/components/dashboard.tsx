@@ -275,7 +275,7 @@ export function Dashboard() {
 
   const handleToastClick = useCallback((symbol: string) => {
     setSelectedChartSymbol(symbol);
-    setActiveTab('real-time-chart');
+    setActiveTab('alerts');
   }, []);
 
   useEffect(() => {
@@ -363,7 +363,7 @@ export function Dashboard() {
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
       }))
       .sort((a, b) => b.count - a.count);
   }, [alerts]);
@@ -750,6 +750,7 @@ export function Dashboard() {
     
 
     
+
 
 
 
