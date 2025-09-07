@@ -26,7 +26,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTr
 import { Input } from '@/components/ui/input';
 import { Combobox } from '@/components/ui/combobox';
 
-const MAX_HISTORY_POINTS = 3600; // Approx 5 hours of data at 5s intervals
+const MAX_HISTORY_POINTS = 300; // Approx 25 minutes of data at 5s intervals
 
 
 type PriceData = {
@@ -363,7 +363,7 @@ export function Dashboard() {
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
       }))
       .sort((a, b) => b.count - a.count);
   }, [alerts]);
@@ -750,6 +750,7 @@ export function Dashboard() {
     
 
     
+
 
 
 
