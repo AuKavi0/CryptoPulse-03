@@ -4,26 +4,25 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { SYMBOLS_TO_WATCH } from "@/lib/constants";
-import { getSummary, getNewsFeed, getAllTradingSignals } from "@/app/actions";
+import { getSummary, getNewsFeed } from "@/app/actions";
 import { type GenerateNewsFeedOutput, type NewsArticle } from '@/ai/flows/generate-news-feed';
-import { type GenerateTradingSignalOutput } from '@/ai/flows/generate-trading-signal';
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Icons } from "@/components/icons";
-import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2, Bot, Bell, Newspaper, Clock, Building2, Search, BarChart, TrendingUp, Target, ShieldX } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Bot, Bell, Newspaper, Clock, Building2, BarChart } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { Input } from '@/components/ui/input';
 import { LivePriceList } from './dashboard/live-price-list';
 import { ChartPanel } from './dashboard/chart-panel';
 import { AlertsTab } from './dashboard/alerts-tab';
 import { TradingSignalsSheet } from './dashboard/trading-signals-sheet';
+import { cn } from '@/lib/utils';
 
 const MAX_HISTORY_POINTS = 720; // Approx 1 hour of data at 5s intervals
 
