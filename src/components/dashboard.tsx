@@ -25,6 +25,7 @@ import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 
 const MAX_HISTORY_POINTS = 300; // Approx 25 minutes of data at 5s intervals
 
@@ -75,7 +76,7 @@ export function Dashboard() {
   const [alerts, setAlerts] = useState<Record<string, Alert[]>>({});
   const [threshold, setThreshold] = useState(0.5);
   const [summary, setSummary] = useState<{ loading: boolean; text: string }>({ loading: false, text: '' });
-  const [selectedAlertSymbol, setSelectedAlertSymbol] = useState('all');
+  const [selectedAlertSymbol, setSelectedAlertSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('daily-summary');
@@ -84,6 +85,9 @@ export function Dashboard() {
   const [symbolSearch, setSymbolSearch] = useState("");
   const [priceHistory, setPriceHistory] = useState<Record<string, { time: string; price: number }[]>>({});
   const [selectedRealtimeChartSymbol, setSelectedRealtimeChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
+  const [chartSearch, setChartSearch] = useState('');
+  const [alertHistorySearch, setAlertHistorySearch] = useState('');
+  const [priceAlertsSearch, setPriceAlertsSearch] = useState('');
 
 
   const fetchNews = useCallback(async () => {
@@ -317,11 +321,17 @@ export function Dashboard() {
   };
   
   const filteredAlerts = useMemo(() => {
-    if (selectedAlertSymbol === 'all') {
-      return allAlerts.sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime());
+    let alertsToFilter = allAlerts;
+    if (selectedAlertSymbol !== 'all') {
+        alertsToFilter = (alerts[selectedAlertSymbol] || []).map(alert => ({...alert, symbol: selectedAlertSymbol}));
     }
-    return (alerts[selectedAlertSymbol] || []).map(alert => ({...alert, symbol: selectedAlertSymbol}));
-  }, [alerts, selectedAlertSymbol, allAlerts]);
+
+    if(priceAlertsSearch) {
+        alertsToFilter = alertsToFilter.filter(alert => alert.symbol.toLowerCase().includes(priceAlertsSearch.toLowerCase()));
+    }
+    
+    return alertsToFilter.sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime());
+  }, [alerts, selectedAlertSymbol, allAlerts, priceAlertsSearch]);
 
   const alertChartData = useMemo(() => {
     const symbolAlerts = alerts[selectedChartSymbol] || [];
@@ -372,6 +382,25 @@ export function Dashboard() {
       symbol.toLowerCase().includes(symbolSearch.toLowerCase())
     );
   }, [symbolSearch]);
+
+  const filteredSymbolsForChart = useMemo(() => {
+    return SYMBOLS_TO_WATCH.filter(symbol => 
+        symbol.toLowerCase().includes(chartSearch.toLowerCase())
+    );
+  }, [chartSearch]);
+
+  const filteredSymbolsForAlertHistory = useMemo(() => {
+      return SYMBOLS_TO_WATCH.filter(symbol => 
+          symbol.toLowerCase().includes(alertHistorySearch.toLowerCase())
+      );
+  }, [alertHistorySearch]);
+
+  const filteredSymbolsForPriceAlerts = useMemo(() => {
+      if (!priceAlertsSearch) return [];
+      return SYMBOLS_TO_WATCH.filter(symbol => 
+          symbol.toLowerCase().includes(priceAlertsSearch.toLowerCase())
+      );
+  }, [priceAlertsSearch]);
 
   return (
       <div className="flex flex-col min-h-screen bg-background font-body">
@@ -597,17 +626,34 @@ export function Dashboard() {
                         <Card>
                             <CardHeader>
                                 <CardTitle>Real-time Price Chart</CardTitle>
-                                <CardDescription>Live price movements over the last 25 minutes.</CardDescription>
+                                <CardDescription>Live price movements over the last 25 minutes. Current: <span className="font-bold text-primary">{selectedRealtimeChartSymbol}</span></CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <Select value={selectedRealtimeChartSymbol} onValueChange={setSelectedRealtimeChartSymbol}>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Select a symbol" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {SYMBOLS_TO_WATCH.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                                    </SelectContent>
-                                </Select>
+                                <Popover>
+                                    <PopoverTrigger asChild>
+                                        <Button variant="outline" className="w-full sm:w-[300px] justify-between">
+                                            {selectedRealtimeChartSymbol || "Select a symbol"}
+                                            <Search className="h-4 w-4 text-muted-foreground" />
+                                        </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-full sm:w-[300px] p-0">
+                                        <Input
+                                            placeholder="Search symbols..."
+                                            className="m-2 w-[calc(100%-1rem)]"
+                                            value={chartSearch}
+                                            onChange={(e) => setChartSearch(e.target.value)}
+                                        />
+                                        <ScrollArea className="h-64">
+                                            <div className="p-2">
+                                                {filteredSymbolsForChart.map(s => (
+                                                    <Button variant="ghost" key={s} onClick={() => setSelectedRealtimeChartSymbol(s)} className="w-full justify-start">
+                                                        {s}
+                                                    </Button>
+                                                ))}
+                                            </div>
+                                        </ScrollArea>
+                                    </PopoverContent>
+                                </Popover>
                                 {realtimeChartData.length > 1 ? (
                                     <ChartContainer config={chartConfig} className="h-[250px] w-full">
                                         <AreaChart data={realtimeChartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
@@ -636,17 +682,34 @@ export function Dashboard() {
                         <Card>
                             <CardHeader>
                                 <CardTitle>Alert History Chart</CardTitle>
-                                <CardDescription>Historical price chart based on triggered alerts.</CardDescription>
+                                <CardDescription>Historical price chart based on triggered alerts. Current: <span className="font-bold text-primary">{selectedChartSymbol}</span></CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <Select value={selectedChartSymbol} onValueChange={setSelectedChartSymbol}>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Select a symbol" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {SYMBOLS_TO_WATCH.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-                                    </SelectContent>
-                                </Select>
+                                <Popover>
+                                    <PopoverTrigger asChild>
+                                        <Button variant="outline" className="w-full sm:w-[300px] justify-between">
+                                            {selectedChartSymbol || "Select a symbol"}
+                                            <Search className="h-4 w-4 text-muted-foreground" />
+                                        </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-full sm:w-[300px] p-0">
+                                        <Input
+                                            placeholder="Search symbols..."
+                                            className="m-2 w-[calc(100%-1rem)]"
+                                            value={alertHistorySearch}
+                                            onChange={(e) => setAlertHistorySearch(e.target.value)}
+                                        />
+                                        <ScrollArea className="h-64">
+                                            <div className="p-2">
+                                                {filteredSymbolsForAlertHistory.map(s => (
+                                                    <Button variant="ghost" key={s} onClick={() => setSelectedChartSymbol(s)} className="w-full justify-start">
+                                                        {s}
+                                                    </Button>
+                                                ))}
+                                            </div>
+                                        </ScrollArea>
+                                    </PopoverContent>
+                                </Popover>
                                 {alertChartData.length > 1 ? (
                                     <ChartContainer config={chartConfig} className="h-[250px] w-full">
                                         <AreaChart data={alertChartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
@@ -677,15 +740,32 @@ export function Dashboard() {
                                 <CardTitle>Price Alerts</CardTitle>
                                 <CardDescription>Significant price movements based on your threshold. Click to see alert history chart.</CardDescription>
                                 <div className="flex items-center gap-2 pt-2">
-                                    <Select value={selectedAlertSymbol} onValueChange={setSelectedAlertSymbol}>
-                                        <SelectTrigger className="flex-grow">
-                                            <SelectValue placeholder="Select Symbol" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="all">All Symbols</SelectItem>
-                                            {SYMBOLS_TO_WATCH.map(s => <SelectItem key={s} value={s}>{s.replace('.P','')}</SelectItem>)}
-                                        </SelectContent>
-                                    </Select>
+                                <Popover>
+                                    <PopoverTrigger asChild>
+                                        <Button variant="outline" className="w-full justify-between">
+                                            {selectedAlertSymbol === 'all' ? 'All Symbols' : selectedAlertSymbol}
+                                            <Search className="h-4 w-4 text-muted-foreground" />
+                                        </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                                        <Input
+                                            placeholder="Search symbols..."
+                                            className="m-2 w-[calc(100%-1rem)]"
+                                            value={priceAlertsSearch}
+                                            onChange={(e) => setPriceAlertsSearch(e.target.value)}
+                                        />
+                                        <ScrollArea className="h-64">
+                                            <div className="p-2">
+                                                <Button variant="ghost" onClick={() => setSelectedAlertSymbol('all')} className="w-full justify-start">All Symbols</Button>
+                                                {SYMBOLS_TO_WATCH.filter(s => s.toLowerCase().includes(priceAlertsSearch.toLowerCase())).map(s => (
+                                                    <Button variant="ghost" key={s} onClick={() => setSelectedAlertSymbol(s)} className="w-full justify-start">
+                                                        {s}
+                                                    </Button>
+                                                ))}
+                                            </div>
+                                        </ScrollArea>
+                                    </PopoverContent>
+                                </Popover>
                                     <Button variant="outline" size="icon" onClick={() => setAlerts({})} aria-label="Clear All Alerts">
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
