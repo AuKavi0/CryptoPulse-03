@@ -76,7 +76,7 @@ export function Dashboard() {
   const [alerts, setAlerts] = useState<Record<string, Alert[]>>({});
   const [threshold, setThreshold] = useState(0.5);
   const [summary, setSummary] = useState<{ loading: boolean; text: string }>({ loading: false, text: '' });
-  const [selectedAlertSymbol, setSelectedAlertSymbol] = useState(SYMBOLS_TO_WATCH[0]);
+  const [selectedAlertSymbol, setSelectedAlertSymbol] = useState('all');
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('daily-summary');
@@ -228,7 +228,7 @@ export function Dashboard() {
                 if (Array.isArray(parsedAlerts[symbol])) {
                     parsedAlerts[symbol].forEach((alert: Alert) => {
                         if (!alert.id) {
-                            alert.id = `${symbol}_${new Date(0).toISOString()}_${Math.random()}`; // Give old alerts a unique but identifiable ID
+                            alert.id = `${symbol}_${new Date().toISOString()}_${Math.random()}`;
                         }
                     });
                 }
@@ -366,7 +366,7 @@ export function Dashboard() {
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
       }));
   }, [alerts]);
 
