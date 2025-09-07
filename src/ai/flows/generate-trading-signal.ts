@@ -11,7 +11,7 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 import { calculateATR, calculateAverageVolume, calculateEMA, calculateRSI, type OHLCV } from '@/lib/technical-analysis';
-import fetch from 'node-fetch';
+
 
 // --- Configuration ---
 const SHORT_EMA_PERIOD = 12;
@@ -42,6 +42,7 @@ export const GenerateTradingSignalOutputSchema = z.object({
 export type GenerateTradingSignalOutput = z.infer<typeof GenerateTradingSignalOutputSchema>;
 
 async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | null> {
+    const fetch = (await import('node-fetch')).default;
     try {
         const apiSymbol = symbol.replace('.P', '');
         const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${apiSymbol}&interval=${timeframe}&limit=200`;
