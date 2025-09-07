@@ -75,7 +75,7 @@ export function Dashboard() {
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('daily-summary');
   const lastAlertCountRef = useRef(0);
-  const alertCleanupIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const alertCleanupTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const initialAlertsLoaded = useRef(false);
   const [newsFeed, setNewsFeed] = useState<{ loading: boolean, articles: NewsArticle[] }>({ loading: false, articles: [] });
 
@@ -238,55 +238,53 @@ export function Dashboard() {
                 title: `🚨 Price Alert: ${latestAlert.symbol}`,
                 description: `Change of ${latestAlert.percent.toFixed(2)}% detected.`,
                 variant: "default",
-                onClick: () => setActiveTab('alerts'),
+                onClick: () => {
+                  setSelectedChartSymbol(latestAlert.symbol);
+                  setActiveTab('alerts');
+                }
             });
         }
     }
     lastAlertCountRef.current = totalAlerts;
-  }, [allAlerts, showToast]);
+  }, [allAlerts, showToast, setSelectedChartSymbol]);
+
+  const scheduleAlertCleanup = useCallback(() => {
+    if (alertCleanupTimeoutRef.current) {
+        clearTimeout(alertCleanupTimeoutRef.current);
+    }
+
+    const now = new Date();
+    const clearTime = new Date();
+    clearTime.setUTCHours(5, 30, 0, 0);
+
+    if (now > clearTime) {
+        clearTime.setUTCDate(now.getUTCDate() + 1);
+    }
+
+    const timeUntilClear = clearTime.getTime() - now.getTime();
+
+    alertCleanupTimeoutRef.current = setTimeout(() => {
+        setAlerts({});
+        showToast({
+            title: "Alerts Cleared",
+            description: "All price alerts have been automatically cleared for the day.",
+        });
+        // Reschedule for the next day
+        scheduleAlertCleanup();
+    }, timeUntilClear);
+  }, [showToast]);
 
   useEffect(() => {
-    if (!isClient || alertCleanupIntervalRef.current) return;
+      if (isClient) {
+          scheduleAlertCleanup();
+      }
 
-    const scheduleAlertCleanup = () => {
-        const now = new Date();
-        const clearTime = new Date();
-        clearTime.setUTCHours(5, 30, 0, 0);
-
-        if (now > clearTime) {
-            clearTime.setUTCDate(now.getUTCDate() + 1);
-        }
-
-        const timeUntilClear = clearTime.getTime() - now.getTime();
-
-        const timeoutId = setTimeout(() => {
-            setAlerts({});
-            showToast({
-                title: "Alerts Cleared",
-                description: "All price alerts have been automatically cleared for the day.",
-            });
-            
-            // After first cleanup, run every 24 hours
-            alertCleanupIntervalRef.current = setInterval(() => {
-                setAlerts({});
-                showToast({
-                    title: "Alerts Cleared",
-                    description: "All price alerts have been automatically cleared for the day.",
-                });
-            }, 24 * 60 * 60 * 1000);
-        }, timeUntilClear);
-
-        return () => {
-            clearTimeout(timeoutId);
-            if (alertCleanupIntervalRef.current) {
-                clearInterval(alertCleanupIntervalRef.current);
-                alertCleanupIntervalRef.current = null;
-            }
-        };
-    };
-
-    return scheduleAlertCleanup();
-  }, [isClient, showToast]);
+      return () => {
+          if (alertCleanupTimeoutRef.current) {
+              clearTimeout(alertCleanupTimeoutRef.current);
+          }
+      };
+  }, [isClient, scheduleAlertCleanup]);
 
   const handleSummarize = async () => {
     if (allAlerts.length === 0) {
@@ -660,6 +658,8 @@ export function Dashboard() {
       </div>
   );
 }
+
+    
 
     
 
