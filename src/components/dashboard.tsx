@@ -25,6 +25,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Input } from '@/components/ui/input';
 
+const MAX_HISTORY_POINTS = 300; // Approx 25 minutes of data at 5s intervals
+
 
 type PriceData = {
   current: number;
@@ -76,9 +78,11 @@ export function Dashboard() {
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('daily-summary');
   const lastAlertCountRef = useRef(0);
-  const initialAlertsLoaded = useRef(false);
   const [newsFeed, setNewsFeed] = useState<{ loading: boolean, articles: NewsArticle[] }>({ loading: false, articles: [] });
   const [symbolSearch, setSymbolSearch] = useState("");
+  const [priceHistory, setPriceHistory] = useState<Record<string, { time: string; price: number }[]>>({});
+  const [selectedRealtimeChartSymbol, setSelectedRealtimeChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
+
 
   const fetchNews = useCallback(async () => {
     setNewsFeed({ loading: true, articles: [] });
@@ -98,66 +102,77 @@ export function Dashboard() {
   }, [toast]);
   
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
-    setPrices(prevPrices => {
-      const nextPrices = { ...prevPrices };
-      const newGeneratedAlerts: { symbol: string; alert: Alert }[] = [];
-  
-      for (const ticker of data) {
-        const symbol = ticker.symbol + '.P';
-        if (SYMBOLS_TO_WATCH.includes(symbol)) {
-          const newPrice = parseFloat(ticker.price);
-          const oldPriceData = prevPrices[symbol];
-          const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
-  
-          if (oldPrice !== newPrice) {
-            const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
-            nextPrices[symbol] = { current: newPrice, change: priceChange };
-  
-            if (Math.abs(priceChange) >= threshold && oldPriceData) {
-              const newAlert: Alert = {
-                id: `${symbol}_${new Date().toISOString()}_${Math.random()}`, // Create a unique ID
-                percent: priceChange,
-                old: oldPrice,
-                new: newPrice,
-                time: new Date().toLocaleTimeString('en-US', {
-                  hour12: false,
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  second: '2-digit',
-                }),
-              };
-              newGeneratedAlerts.push({ symbol, alert: newAlert });
-            }
-          } else if (!oldPriceData) {
-            nextPrices[symbol] = { current: newPrice, change: 0 };
-          }
-        }
-      }
-  
-      if (newGeneratedAlerts.length > 0) {
-        setAlerts(prevAlerts => {
-          const updatedAlerts = { ...prevAlerts };
-          newGeneratedAlerts.forEach(({ symbol, alert }) => {
-            if (!updatedAlerts[symbol]) {
-              updatedAlerts[symbol] = [];
-            }
-            // Prevent adding visually identical alerts in rapid succession
-            const lastAlert = updatedAlerts[symbol][0];
-            const isDuplicate = lastAlert &&
-              lastAlert.time === alert.time &&
-              lastAlert.new === alert.new &&
-              lastAlert.old === alert.old;
-
-            if (!isDuplicate) {
-              updatedAlerts[symbol].unshift(alert);
-            }
-          });
-          return updatedAlerts;
-        });
-      }
-      return nextPrices;
+    const newGeneratedAlerts: { symbol: string; alert: Alert }[] = [];
+    const currentTime = new Date().toLocaleTimeString('en-US', {
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
     });
-  }, [threshold]);
+
+    setPrices(prevPrices => {
+        const nextPrices = { ...prevPrices };
+
+        for (const ticker of data) {
+            const symbol = ticker.symbol + '.P';
+            if (SYMBOLS_TO_WATCH.includes(symbol)) {
+                const newPrice = parseFloat(ticker.price);
+                const oldPriceData = prevPrices[symbol];
+                const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
+
+                if (oldPrice !== newPrice) {
+                    const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
+                    nextPrices[symbol] = { current: newPrice, change: priceChange };
+
+                    if (Math.abs(priceChange) >= threshold && oldPriceData) {
+                        const newAlert: Alert = {
+                            id: `${symbol}_${new Date().toISOString()}_${Math.random()}`,
+                            percent: priceChange,
+                            old: oldPrice,
+                            new: newPrice,
+                            time: currentTime,
+                        };
+                        newGeneratedAlerts.push({ symbol, alert: newAlert });
+                    }
+                } else if (!oldPriceData) {
+                    nextPrices[symbol] = { current: newPrice, change: 0 };
+                }
+            }
+        }
+
+        if (newGeneratedAlerts.length > 0) {
+            setAlerts(prevAlerts => {
+                const updatedAlerts = { ...prevAlerts };
+                newGeneratedAlerts.forEach(({ symbol, alert }) => {
+                    if (!updatedAlerts[symbol]) {
+                        updatedAlerts[symbol] = [];
+                    }
+                    updatedAlerts[symbol].unshift(alert);
+                });
+                return updatedAlerts;
+            });
+        }
+        return nextPrices;
+    });
+
+    setPriceHistory(prevHistory => {
+        const nextHistory = { ...prevHistory };
+        for (const ticker of data) {
+            const symbol = ticker.symbol + '.P';
+            if (SYMBOLS_TO_WATCH.includes(symbol)) {
+                const newPrice = parseFloat(ticker.price);
+                if (!nextHistory[symbol]) {
+                    nextHistory[symbol] = [];
+                }
+                nextHistory[symbol].push({ time: currentTime, price: newPrice });
+                if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
+                    nextHistory[symbol].shift();
+                }
+            }
+        }
+        return nextHistory;
+    });
+}, [threshold]);
 
 
   const fetchPrices = useCallback(async () => {
@@ -185,7 +200,6 @@ export function Dashboard() {
         const savedAlerts = localStorage.getItem('cryptoPulseAlerts');
         if (savedAlerts) {
             const parsedAlerts = JSON.parse(savedAlerts);
-            // Ensure loaded alerts have unique IDs if they are from an old version
             Object.keys(parsedAlerts).forEach(symbol => {
                 parsedAlerts[symbol].forEach((alert: Alert) => {
                     if (!alert.id) {
@@ -198,7 +212,6 @@ export function Dashboard() {
     } catch (error) {
         console.error("Failed to load alerts from localStorage:", error);
     }
-    initialAlertsLoaded.current = true;
   }, []);
 
   const allAlerts = useMemo(() => {
@@ -213,7 +226,7 @@ export function Dashboard() {
 
   // Save alerts to localStorage whenever they change
   useEffect(() => {
-    if (isClient && initialAlertsLoaded.current) {
+    if (isClient) {
         try {
             localStorage.setItem('cryptoPulseAlerts', JSON.stringify(alerts));
         } catch (error) {
@@ -240,14 +253,13 @@ export function Dashboard() {
                 description: `Change of ${latestAlert.percent.toFixed(2)}% detected.`,
                 variant: "default",
                 onClick: () => {
-                  setSelectedChartSymbol(latestAlert.symbol);
-                  setActiveTab('alerts');
+                  handleAlertClick(latestAlert.symbol);
                 }
             });
         }
     }
     lastAlertCountRef.current = totalAlerts;
-  }, [allAlerts, showToast, setSelectedChartSymbol]);
+  }, [allAlerts, showToast]);
 
   const handleSummarize = async () => {
     if (allAlerts.length === 0) {
@@ -279,7 +291,7 @@ export function Dashboard() {
     return (alerts[selectedAlertSymbol] || []).map(alert => ({...alert, symbol: selectedAlertSymbol}));
   }, [alerts, selectedAlertSymbol, allAlerts]);
 
-  const chartData = useMemo(() => {
+  const alertChartData = useMemo(() => {
     const symbolAlerts = alerts[selectedChartSymbol] || [];
     if (symbolAlerts.length < 2) return [];
   
@@ -290,12 +302,16 @@ export function Dashboard() {
       ])
       .sort((a, b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime());
 
-    // De-duplicate points with the same time, keeping the last one
     const uniquePricePoints = Array.from(new Map(pricePoints.map(p => [p.time, p])).values());
 
     return uniquePricePoints;
 
   }, [alerts, selectedChartSymbol]);
+
+  const realtimeChartData = useMemo(() => {
+    return priceHistory[selectedRealtimeChartSymbol] || [];
+  }, [priceHistory, selectedRealtimeChartSymbol]);
+
 
   const structuredSummaryData = useMemo(() => {
     const groupedBySymbol = Object.entries(alerts).reduce((acc, [symbol, symbolAlerts]) => {
@@ -314,8 +330,14 @@ export function Dashboard() {
 
   const handleAlertClick = (symbol: string) => {
     setSelectedChartSymbol(symbol);
-    setActiveTab('chart');
+    setActiveTab('alert-chart');
   };
+
+  const handleSymbolClick = (symbol: string) => {
+    setSelectedRealtimeChartSymbol(symbol);
+    setActiveTab('realtime-chart');
+  };
+
 
   const filteredSymbols = useMemo(() => {
     return SYMBOLS_TO_WATCH.filter(symbol => 
@@ -427,7 +449,11 @@ export function Dashboard() {
                             <ScrollArea className="h-[calc(100vh-295px)]">
                                 <div className="grid grid-cols-1 gap-4 p-6 pt-0">
                                     {filteredSymbols.map(symbol => (
-                                        <Card key={symbol} className="bg-card/50">
+                                        <Card 
+                                            key={symbol} 
+                                            className="bg-card/50 cursor-pointer hover:bg-muted transition-colors"
+                                            onClick={() => handleSymbolClick(symbol)}
+                                        >
                                             <CardHeader className="flex flex-row items-center justify-between pb-2">
                                                 <CardTitle className="text-base">{symbol.replace('.P', '')}</CardTitle>
                                                 <span className={cn(
@@ -453,17 +479,18 @@ export function Dashboard() {
 
                 <div className="lg:col-span-2 xl:col-span-3">
                    <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                      <TabsList className="grid w-full grid-cols-4">
+                      <TabsList className="grid w-full grid-cols-5">
                         <TabsTrigger value="daily-summary"><Newspaper className="mr-2 h-4 w-4" /> Daily Summary</TabsTrigger>
                         <TabsTrigger value="ai-summary"><Bot className="mr-2 h-4 w-4" /> AI Summary</TabsTrigger>
-                        <TabsTrigger value="chart"><LineChart className="mr-2 h-4 w-4" /> Price History</TabsTrigger>
+                        <TabsTrigger value="realtime-chart"><LineChart className="mr-2 h-4 w-4" /> Real-time Chart</TabsTrigger>
+                        <TabsTrigger value="alert-chart"><LineChart className="mr-2 h-4 w-4" /> Alert History Chart</TabsTrigger>
                         <TabsTrigger value="alerts"><Bell className="mr-2 h-4 w-4" /> Price Alerts</TabsTrigger>
                       </TabsList>
                       <TabsContent value="daily-summary">
                         <Card>
                             <CardHeader>
                                 <CardTitle>Daily Price Change Summary</CardTitle>
-                                <CardDescription>Sorted by most frequent alerts.</CardDescription>
+                                <CardDescription>Sorted by most frequent alerts. Click to see alert history chart.</CardDescription>
                             </CardHeader>
                             <CardContent>
                                 <ScrollArea className="h-[calc(100vh-320px)]">
@@ -538,10 +565,49 @@ export function Dashboard() {
                             </CardContent>
                         </Card>
                       </TabsContent>
-                      <TabsContent value="chart">
+                      <TabsContent value="realtime-chart">
                         <Card>
                             <CardHeader>
-                                <CardTitle>Price History</CardTitle>
+                                <CardTitle>Real-time Price Chart</CardTitle>
+                                <CardDescription>Live price movements over the last 25 minutes.</CardDescription>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                <Select value={selectedRealtimeChartSymbol} onValueChange={setSelectedRealtimeChartSymbol}>
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Select a symbol" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {SYMBOLS_TO_WATCH.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                                {realtimeChartData.length > 1 ? (
+                                    <ChartContainer config={chartConfig} className="h-[250px] w-full">
+                                        <AreaChart data={realtimeChartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
+                                            <defs>
+                                                <linearGradient id="chart-fill-realtime" x1="0" y1="0" x2="0" y2="1">
+                                                    <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.8} />
+                                                    <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0.1} />
+                                                </linearGradient>
+                                            </defs>
+                                            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                                            <XAxis dataKey="time" tickLine={false} axisLine={false} tickMargin={8} />
+                                            <YAxis domain={['dataMin', 'dataMax']} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: number) => `$${formatPriceFixed(value)}`} />
+                                            <Tooltip content={<ChartTooltipContent formatter={(value) => `$${formatPriceFixed(value as number)}`} labelFormatter={(label) => `Time: ${label}`} />} />
+                                            <Area type="monotone" dataKey="price" stroke="hsl(var(--primary))" fill="url(#chart-fill-realtime)" strokeWidth={2} dot={false} />
+                                        </AreaChart>
+                                    </ChartContainer>
+                                 ) : (
+                                    <div className="text-center text-sm text-muted-foreground py-10 border rounded-md">
+                                        Waiting for price data...
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                      </TabsContent>
+                      <TabsContent value="alert-chart">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle>Alert History Chart</CardTitle>
                                 <CardDescription>Historical price chart based on triggered alerts.</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
@@ -553,11 +619,11 @@ export function Dashboard() {
                                         {SYMBOLS_TO_WATCH.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                                     </SelectContent>
                                 </Select>
-                                {chartData.length > 1 ? (
+                                {alertChartData.length > 1 ? (
                                     <ChartContainer config={chartConfig} className="h-[250px] w-full">
-                                        <AreaChart data={chartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
+                                        <AreaChart data={alertChartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
                                             <defs>
-                                                <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
+                                                <linearGradient id="chart-fill-alert" x1="0" y1="0" x2="0" y2="1">
                                                     <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.8} />
                                                     <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0.1} />
                                                 </linearGradient>
@@ -566,7 +632,7 @@ export function Dashboard() {
                                             <XAxis dataKey="time" tickLine={false} axisLine={false} tickMargin={8} />
                                             <YAxis domain={['dataMin', 'dataMax']} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: number) => `$${formatPriceFixed(value)}`} />
                                             <Tooltip content={<ChartTooltipContent formatter={(value) => `$${formatPriceFixed(value as number)}`} labelFormatter={(label) => `Time: ${label}`} />} />
-                                            <Area type="monotone" dataKey="price" stroke="hsl(var(--primary))" fill="url(#chart-fill)" strokeWidth={2} dot={false} />
+                                            <Area type="monotone" dataKey="price" stroke="hsl(var(--primary))" fill="url(#chart-fill-alert)" strokeWidth={2} dot={false} />
                                         </AreaChart>
                                     </ChartContainer>
                                  ) : (
@@ -581,7 +647,7 @@ export function Dashboard() {
                         <Card>
                             <CardHeader>
                                 <CardTitle>Price Alerts</CardTitle>
-                                <CardDescription>Significant price movements based on your threshold.</CardDescription>
+                                <CardDescription>Significant price movements based on your threshold. Click to see alert history chart.</CardDescription>
                                 <div className="flex items-center gap-2 pt-2">
                                     <Select value={selectedAlertSymbol} onValueChange={setSelectedAlertSymbol}>
                                         <SelectTrigger className="flex-grow">
@@ -636,9 +702,5 @@ export function Dashboard() {
       </div>
   );
 }
-
-    
-
-    
 
     
