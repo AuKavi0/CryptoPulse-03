@@ -372,11 +372,11 @@ export function Dashboard() {
 
 
   return (
-      <div className="flex flex-col min-h-screen bg-background font-body">
+      <div className="flex flex-col min-h-screen bg-background">
         <header className="sticky top-0 z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-4 sm:p-6 border-b bg-background/80 backdrop-blur-sm">
             <div className="flex items-center gap-3">
                 <Icons.logo className="h-8 w-8 text-primary" />
-                <h1 className="text-3xl font-bold font-headline text-foreground">Crypto Pulse</h1>
+                <h1 className="text-3xl font-bold text-foreground">Crypto Pulse</h1>
             </div>
             <div className="flex items-center gap-2">
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
@@ -696,7 +696,3 @@ export function Dashboard() {
       </div>
   );
 }
-
-    
-
-    

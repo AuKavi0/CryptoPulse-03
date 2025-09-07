@@ -10,9 +10,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        body: ['"Lucida Console"', '"Courier New"', 'monospace'],
-        headline: ['"Lucida Console"', '"Courier New"', 'monospace'],
-        code: ['"Lucida Console"', '"Courier New"', 'monospace'],
+        sans: ['var(--font-space-grotesk)', 'sans-serif'],
       },
       typography: ({ theme }: { theme: (path: string) => string }) => ({
         DEFAULT: {
