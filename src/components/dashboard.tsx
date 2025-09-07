@@ -361,7 +361,7 @@ export function Dashboard() {
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
       }));
   }, [alerts]);
 
