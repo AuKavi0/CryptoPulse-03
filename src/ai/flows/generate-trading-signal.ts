@@ -23,13 +23,13 @@ const ATR_PERIOD = 14;
 const ATR_MULTIPLIER = 2.0;
 const VOLUME_PERIOD = 20;
 
-export const GenerateTradingSignalInputSchema = z.object({
+const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
   timeframe: z.string().default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
 });
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
 
-export const GenerateTradingSignalOutputSchema = z.object({
+const GenerateTradingSignalOutputSchema = z.object({
   signalType: z.enum(["LONG", "SHORT", "NO_SIGNAL"]).describe("The type of signal generated."),
   asset: z.string().describe("The asset for which the signal was generated."),
   timeframe: z.string().describe("The timeframe used for analysis."),

@@ -4,20 +4,20 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { SYMBOLS_TO_WATCH } from "@/lib/constants";
-import { getSummary } from "@/app/actions";
-import { getNewsFeed } from "@/app/actions";
+import { getSummary, getNewsFeed, getTradingSignal } from "@/app/actions";
 import { type GenerateNewsFeedOutput, type NewsArticle } from '@/ai/flows/generate-news-feed';
+import { type GenerateTradingSignalOutput } from '@/ai/flows/generate-trading-signal';
 
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Icons } from "@/components/icons";
-import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2, Bot, Bell, Newspaper, Clock, Building2, Search, BarChart } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Trash2, Bot, Bell, Newspaper, Clock, Building2, Search, BarChart, TrendingUp, Target, ShieldX } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartConfig } from '@/components/ui/chart';
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
@@ -25,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Input } from '@/components/ui/input';
 import { Combobox } from '@/components/ui/combobox';
+import { Badge } from '@/components/ui/badge';
 
 const MAX_HISTORY_POINTS = 300; // Approx 25 minutes of data at 5s intervals
 
@@ -48,6 +49,12 @@ type BinanceTickerResponse = {
     price: string;
 }[];
 
+type TradingSignalState = {
+    loading: boolean;
+    data: GenerateTradingSignalOutput | null;
+    error: string | null;
+};
+
 const chartConfig = {
   price: {
     label: "Price",
@@ -62,7 +69,8 @@ const formatPrice = (price: number) => {
     return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
-const formatPriceFixed = (price: number) => {
+const formatPriceFixed = (price: number | null) => {
+    if (price === null) return 'N/A';
     if (price < 10) {
         return price.toFixed(6);
     }
@@ -82,6 +90,8 @@ export function Dashboard() {
   const [newsFeed, setNewsFeed] = useState<{ loading: boolean, articles: NewsArticle[] }>({ loading: false, articles: [] });
   const [symbolSearch, setSymbolSearch] = useState("");
   const [priceHistory, setPriceHistory] = useState<Record<string, { time: string; price: number }[]>>({});
+  const [selectedSignalSymbol, setSelectedSignalSymbol] = useState(SYMBOLS_TO_WATCH[0]);
+  const [tradingSignal, setTradingSignal] = useState<TradingSignalState>({ loading: false, data: null, error: null });
 
 
   const fetchNews = useCallback(async () => {
@@ -363,7 +373,7 @@ export function Dashboard() {
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
       }))
       .sort((a, b) => b.count - a.count);
   }, [alerts]);
@@ -381,6 +391,22 @@ export function Dashboard() {
           label: symbol.replace('.P', '')
       }));
   }, []);
+
+  const handleAnalyzeSignal = async () => {
+    setTradingSignal({ loading: true, data: null, error: null });
+    try {
+        const result = await getTradingSignal({ symbol: selectedSignalSymbol, timeframe: '1h' });
+        setTradingSignal({ loading: false, data: result, error: null });
+    } catch (e: any) {
+        console.error("Error generating trading signal:", e);
+        setTradingSignal({ loading: false, data: null, error: e.message || "An unknown error occurred." });
+        toast({
+            title: "Error Generating Signal",
+            description: e.message || "Could not generate a trading signal.",
+            variant: "destructive"
+        });
+    }
+  };
 
 
   return (
@@ -517,9 +543,10 @@ export function Dashboard() {
 
                 <div className="lg:col-span-2 xl:col-span-3">
                    <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                      <TabsList className="grid w-full grid-cols-5">
+                      <TabsList className="grid w-full grid-cols-6">
                         <TabsTrigger value="daily-summary"><Newspaper className="mr-2 h-4 w-4" /> Daily Summary</TabsTrigger>
                         <TabsTrigger value="ai-summary"><Bot className="mr-2 h-4 w-4" /> AI Summary</TabsTrigger>
+                        <TabsTrigger value="trading-signals"><TrendingUp className="mr-2 h-4 w-4" /> Trading Signals</TabsTrigger>
                         <TabsTrigger value="real-time-chart"><LineChart className="mr-2 h-4 w-4" /> Real-time Chart</TabsTrigger>
                         <TabsTrigger value="price-history"><BarChart className="mr-2 h-4 w-4" /> Alert History Chart</TabsTrigger>
                         <TabsTrigger value="alerts"><Bell className="mr-2 h-4 w-4" /> Price Alerts</TabsTrigger>
@@ -547,7 +574,7 @@ export function Dashboard() {
                                           </h3>
                                           <hr className="my-2 border-dashed" />
                                           <div className="space-y-2 text-sm">
-                                              {alerts.map((alert) => (
+                                              {alerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime()).map((alert) => (
                                                   <div key={alert.id} className="flex justify-between items-center">
                                                       <div className="flex items-center gap-2">
                                                           <span>{alert.time}:</span>
@@ -598,6 +625,88 @@ export function Dashboard() {
                                 ) : (
                                     <div className="text-center text-sm text-muted-foreground py-4 w-full border rounded-md">
                                         Generate a summary to see it here.
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                      </TabsContent>
+                      <TabsContent value="trading-signals">
+                        <Card>
+                           <CardHeader>
+                             <CardTitle>Trading Signal Generator</CardTitle>
+                             <CardDescription>Analyze a symbol for potential bullish (LONG) or bearish (SHORT) signals based on technical indicators.</CardDescription>
+                           </CardHeader>
+                            <CardContent className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                                <Combobox
+                                    items={chartComboboxItems}
+                                    value={selectedSignalSymbol}
+                                    onChange={setSelectedSignalSymbol}
+                                    placeholder="Select a symbol..."
+                                    searchPlaceholder="Search symbols..."
+                                    notfoundtext="No symbols found."
+                                    className="w-full sm:w-[300px]"
+                                />
+                                <Button onClick={handleAnalyzeSignal} disabled={tradingSignal.loading} className="w-full sm:w-auto">
+                                    {tradingSignal.loading ? "Analyzing..." : <><TrendingUp className="mr-2 h-4 w-4" /> Analyze</>}
+                                </Button>
+                            </CardContent>
+                            <CardContent>
+                                {tradingSignal.loading ? (
+                                     <div className="flex items-center justify-center py-10">
+                                         <p className="text-muted-foreground">Analyzing market data...</p>
+                                     </div>
+                                ) : tradingSignal.error ? (
+                                    <div className="text-center text-destructive py-10 border border-destructive/50 rounded-md">
+                                        <p>Error: {tradingSignal.error}</p>
+                                    </div>
+                                ) : tradingSignal.data ? (
+                                    <Card className={cn(
+                                        "w-full",
+                                        tradingSignal.data.signalType === "LONG" && "bg-green-900/20 border-green-500",
+                                        tradingSignal.data.signalType === "SHORT" && "bg-red-900/20 border-red-500",
+                                    )}>
+                                        <CardHeader>
+                                            <CardTitle className="flex items-center justify-between">
+                                                <span>{tradingSignal.data.asset.replace('.P', '')} ({tradingSignal.data.timeframe})</span>
+                                                <Badge variant={
+                                                    tradingSignal.data.signalType === "LONG" ? "default" : tradingSignal.data.signalType === "SHORT" ? "destructive" : "secondary" 
+                                                } className={cn(
+                                                    tradingSignal.data.signalType === "LONG" && "bg-green-500 text-white",
+                                                    tradingSignal.data.signalType === "SHORT" && "bg-red-500 text-white",
+                                                )}>
+                                                    {tradingSignal.data.signalType.replace('_', ' ')}
+                                                </Badge>
+                                            </CardTitle>
+                                            <CardDescription className={cn(
+                                                tradingSignal.data.signalType === "LONG" && "text-green-400",
+                                                tradingSignal.data.signalType === "SHORT" && "text-red-400",
+                                            )}>{tradingSignal.data.reason}</CardDescription>
+                                        </CardHeader>
+                                        {tradingSignal.data.signalType !== "NO_SIGNAL" && (
+                                            <>
+                                                <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                                    <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
+                                                        <Label className="text-muted-foreground">Entry Price</Label>
+                                                        <p className="font-bold text-lg">${formatPriceFixed(tradingSignal.data.entry)}</p>
+                                                    </div>
+                                                    <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
+                                                        <Label className="text-muted-foreground flex items-center"><Target className="mr-2 h-4 w-4 text-green-500" />Take Profit Targets</Label>
+                                                         <div className="flex gap-4">
+                                                            <p><span className="text-xs text-muted-foreground">TP1:</span> ${formatPriceFixed(tradingSignal.data.tp1)}</p>
+                                                            <p><span className="text-xs text-muted-foreground">TP2:</span> ${formatPriceFixed(tradingSignal.data.tp2)}</p>
+                                                         </div>
+                                                    </div>
+                                                    <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
+                                                        <Label className="text-muted-foreground flex items-center"><ShieldX className="mr-2 h-4 w-4 text-red-500" />Stop Loss</Label>
+                                                        <p className="font-bold text-lg">${formatPriceFixed(tradingSignal.data.sl)}</p>
+                                                    </div>
+                                                </CardContent>
+                                            </>
+                                        )}
+                                    </Card>
+                                ) : (
+                                    <div className="text-center text-sm text-muted-foreground py-10 w-full border rounded-md">
+                                        Select a symbol and click "Analyze" to see a trading signal.
                                     </div>
                                 )}
                             </CardContent>
@@ -750,6 +859,7 @@ export function Dashboard() {
     
 
     
+
 
 
 
