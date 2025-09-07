@@ -361,7 +361,7 @@ export function Dashboard() {
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
       }));
   }, [alerts]);
 
@@ -383,8 +383,8 @@ export function Dashboard() {
             <div className="flex items-center gap-2">
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
                     <SheetTrigger asChild>
-                        <Button variant="outline" size="icon" className="h-full aspect-square">
-                            <Bell className="h-6 w-6" />
+                        <Button variant="outline" size="icon" className="h-10 w-10">
+                            <Bell className="h-5 w-5" />
                             <span className="sr-only">Open News Feed</span>
                         </Button>
                     </SheetTrigger>
@@ -720,6 +720,7 @@ export function Dashboard() {
                                                     </span>
                                                     <div className="flex-grow">
                                                         <p className="font-semibold">{alert.symbol.replace('.P','')} <span className="font-normal text-muted-foreground">({alert.time})</span></p>
+
                                                         <p className="text-sm">
                                                             Change: <span className={cn("font-bold", alert.percent > 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>{alert.percent.toFixed(2)}%</span>
                                                         </p>
