@@ -362,6 +362,7 @@ export const SYMBOLS_TO_WATCH = [
     "SNXUSDT.P",
     "SOLUSDT.P",
     "SOLVUSDT.P",
+    "SOMIUSDT.P",
     "SONICUSDT.P",
     "SOONUSDT.P",
     "SOPHUSDT.P",
