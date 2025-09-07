@@ -380,11 +380,11 @@ export function Dashboard() {
                 <Icons.logo className="h-8 w-8 text-primary" />
                 <h1 className="text-3xl font-bold font-headline text-foreground">Crypto Pulse</h1>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-stretch gap-2">
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
                     <SheetTrigger asChild>
-                        <Button variant="outline" size="icon">
-                            <Newspaper />
+                        <Button variant="outline" className="h-auto p-2">
+                            <Newspaper className="h-6 w-6" />
                             <span className="sr-only">Open News Feed</span>
                         </Button>
                     </SheetTrigger>
