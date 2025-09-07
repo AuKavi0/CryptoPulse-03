@@ -32,6 +32,7 @@ const MAX_HISTORY_POINTS = 300; // Approx 25 minutes of data at 5s intervals
 type PriceData = {
   current: number;
   change: number;
+  previous: number;
 };
 
 type Alert = {
@@ -103,7 +104,6 @@ export function Dashboard() {
   }, [toast]);
   
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
-    const newGeneratedAlerts: { symbol: string; alert: Alert }[] = [];
     const currentTime = new Date().toLocaleTimeString('en-US', {
         hour12: false,
         hour: '2-digit',
@@ -113,7 +113,6 @@ export function Dashboard() {
 
     setPrices(prevPrices => {
         const nextPrices = { ...prevPrices };
-
         for (const ticker of data) {
             const symbol = ticker.symbol + '.P';
             if (SYMBOLS_TO_WATCH.includes(symbol)) {
@@ -123,35 +122,11 @@ export function Dashboard() {
 
                 if (oldPrice !== newPrice) {
                     const priceChange = ((newPrice - oldPrice) / oldPrice) * 100;
-                    nextPrices[symbol] = { current: newPrice, change: priceChange };
-
-                    if (Math.abs(priceChange) >= threshold && oldPriceData) {
-                        const newAlert: Alert = {
-                            id: `${symbol}_${new Date().toISOString()}_${Math.random()}`,
-                            percent: priceChange,
-                            old: oldPrice,
-                            new: newPrice,
-                            time: currentTime,
-                        };
-                        newGeneratedAlerts.push({ symbol, alert: newAlert });
-                    }
+                    nextPrices[symbol] = { current: newPrice, change: priceChange, previous: oldPrice };
                 } else if (!oldPriceData) {
-                    nextPrices[symbol] = { current: newPrice, change: 0 };
+                    nextPrices[symbol] = { current: newPrice, change: 0, previous: newPrice };
                 }
             }
-        }
-
-        if (newGeneratedAlerts.length > 0) {
-            setAlerts(prevAlerts => {
-                const updatedAlerts = { ...prevAlerts };
-                newGeneratedAlerts.forEach(({ symbol, alert }) => {
-                    if (!updatedAlerts[symbol]) {
-                        updatedAlerts[symbol] = [];
-                    }
-                    updatedAlerts[symbol].unshift(alert);
-                });
-                return updatedAlerts;
-            });
         }
         return nextPrices;
     });
@@ -173,7 +148,50 @@ export function Dashboard() {
         }
         return nextHistory;
     });
-}, [threshold]);
+  }, []);
+
+  // Effect for generating alerts based on price changes
+  useEffect(() => {
+      const newGeneratedAlerts: { symbol: string; alert: Alert }[] = [];
+      const currentTime = new Date().toLocaleTimeString('en-US', {
+          hour12: false,
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+      });
+
+      for (const symbol in prices) {
+          const priceData = prices[symbol];
+          if (priceData.previous !== priceData.current && Math.abs(priceData.change) >= threshold) {
+              const newAlert: Alert = {
+                  id: `${symbol}_${new Date().toISOString()}_${Math.random()}`,
+                  percent: priceData.change,
+                  old: priceData.previous,
+                  new: priceData.current,
+                  time: currentTime,
+              };
+              newGeneratedAlerts.push({ symbol, alert: newAlert });
+          }
+      }
+
+      if (newGeneratedAlerts.length > 0) {
+          setAlerts(prevAlerts => {
+              const updatedAlerts = { ...prevAlerts };
+              newGeneratedAlerts.forEach(({ symbol, alert }) => {
+                  if (!updatedAlerts[symbol]) {
+                      updatedAlerts[symbol] = [];
+                  }
+                  // Prevent adding an identical alert (same old and new price)
+                  const lastAlert = updatedAlerts[symbol][0];
+                  if (!lastAlert || lastAlert.old !== alert.old || lastAlert.new !== alert.new) {
+                      updatedAlerts[symbol].unshift(alert);
+                  }
+              });
+              return updatedAlerts;
+          });
+      }
+  }, [prices, threshold]);
+
 
 
   const fetchPrices = useCallback(async () => {
@@ -203,11 +221,13 @@ export function Dashboard() {
             const parsedAlerts = JSON.parse(savedAlerts);
             // Ensure every loaded alert has a unique ID
             Object.keys(parsedAlerts).forEach(symbol => {
-                parsedAlerts[symbol].forEach((alert: Alert) => {
-                    if (!alert.id) {
-                        alert.id = `${symbol}_${new Date().toISOString()}_${Math.random()}`;
-                    }
-                });
+                if (Array.isArray(parsedAlerts[symbol])) {
+                    parsedAlerts[symbol].forEach((alert: Alert) => {
+                        if (!alert.id) {
+                            alert.id = `${symbol}_${new Date(0).toISOString()}_${Math.random()}`; // Give old alerts a unique but identifiable ID
+                        }
+                    });
+                }
             });
             setAlerts(parsedAlerts);
         }
@@ -710,3 +730,5 @@ export function Dashboard() {
       </div>
   );
 }
+
+    
