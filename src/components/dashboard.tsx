@@ -322,13 +322,22 @@ export function Dashboard() {
   
   const filteredAlerts = useMemo(() => {
     let alertsToFilter = allAlerts;
+    
+    // Filter by symbol if a specific symbol is selected (and not 'all')
     if (selectedAlertSymbol !== 'all') {
-        alertsToFilter = (alerts[selectedAlertSymbol] || []).map(alert => ({...alert, symbol: selectedAlertSymbol}));
+      alertsToFilter = (alerts[selectedAlertSymbol] || []).map(alert => ({ ...alert, symbol: selectedAlertSymbol }));
+    }
+    
+    // Further filter by the search term
+    if (symbolSearch) {
+      alertsToFilter = alertsToFilter.filter(alert =>
+        alert.symbol.toLowerCase().includes(symbolSearch.toLowerCase())
+      );
     }
     
     return alertsToFilter.sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime());
-  }, [alerts, selectedAlertSymbol, allAlerts]);
-
+  }, [alerts, selectedAlertSymbol, allAlerts, symbolSearch]);
+  
   const alertChartData = useMemo(() => {
     const symbolAlerts = alerts[selectedChartSymbol] || [];
     if (symbolAlerts.length < 2) return [];
@@ -361,7 +370,7 @@ export function Dashboard() {
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
       }));
   }, [alerts]);
 
@@ -383,7 +392,7 @@ export function Dashboard() {
             <div className="flex w-full sm:w-auto items-stretch sm:items-center justify-end gap-2">
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
                     <SheetTrigger asChild>
-                        <Button variant="outline" size="icon" className="h-full aspect-square">
+                        <Button variant="outline" className="h-full aspect-square">
                             <Bell className="h-5 w-5" />
                             <span className="sr-only">Open News Feed</span>
                         </Button>
@@ -600,18 +609,15 @@ export function Dashboard() {
                                 <CardDescription>Live price movements for the selected symbol, updated every 5 seconds.</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <Select value={selectedChartSymbol} onValueChange={setSelectedChartSymbol}>
-                                    <SelectTrigger className="w-full sm:w-[300px]">
-                                        <SelectValue placeholder="Select a symbol" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <ScrollArea className="h-64">
-                                        {SYMBOLS_TO_WATCH.map(s => (
-                                            <SelectItem key={s} value={s}>{s}</SelectItem>
-                                        ))}
-                                        </ScrollArea>
-                                    </SelectContent>
-                                </Select>
+                                <div className="relative">
+                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                    <Input
+                                        placeholder="Search symbol..."
+                                        className="pl-9 w-full sm:w-[300px]"
+                                        value={selectedChartSymbol}
+                                        onChange={(e) => setSelectedChartSymbol(e.target.value.toUpperCase())}
+                                    />
+                                </div>
                                 {realTimeChartData.length > 1 ? (
                                     <ChartContainer config={chartConfig} className="h-[250px] w-full">
                                         <AreaChart data={realTimeChartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
@@ -643,18 +649,15 @@ export function Dashboard() {
                                 <CardDescription>Historical price chart based on triggered alerts.</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <Select value={selectedChartSymbol} onValueChange={setSelectedChartSymbol}>
-                                    <SelectTrigger className="w-full sm:w-[300px]">
-                                        <SelectValue placeholder="Select a symbol" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <ScrollArea className="h-64">
-                                        {SYMBOLS_TO_WATCH.map(s => (
-                                            <SelectItem key={s} value={s}>{s}</SelectItem>
-                                        ))}
-                                        </ScrollArea>
-                                    </SelectContent>
-                                </Select>
+                                <div className="relative">
+                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                    <Input
+                                        placeholder="Search symbol..."
+                                        className="pl-9 w-full sm:w-[300px]"
+                                        value={selectedChartSymbol}
+                                        onChange={(e) => setSelectedChartSymbol(e.target.value.toUpperCase())}
+                                    />
+                                </div>
                                 {alertChartData.length > 1 ? (
                                     <ChartContainer config={chartConfig} className="h-[250px] w-full">
                                         <AreaChart data={alertChartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
@@ -685,19 +688,21 @@ export function Dashboard() {
                                 <CardTitle>Price Alerts</CardTitle>
                                 <CardDescription>Significant price movements based on your threshold. Click to see alert-based price history.</CardDescription>
                                 <div className="flex items-center gap-2 pt-2">
-                                <Select value={selectedAlertSymbol} onValueChange={setSelectedAlertSymbol}>
-                                    <SelectTrigger className="w-full">
-                                        <SelectValue placeholder="Select a symbol" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <ScrollArea className="h-64">
-                                            <SelectItem value="all">All Symbols</SelectItem>
-                                            {SYMBOLS_TO_WATCH.map(s => (
-                                                <SelectItem key={s} value={s}>{s}</SelectItem>
-                                            ))}
-                                        </ScrollArea>
-                                    </SelectContent>
-                                </Select>
+                                    <div className="relative w-full">
+                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                        <Input
+                                            placeholder="Search all alerts..."
+                                            className="pl-9 w-full"
+                                            value={symbolSearch}
+                                            onChange={(e) => {
+                                                setSymbolSearch(e.target.value);
+                                                // If user is searching, show all symbols
+                                                if (e.target.value) {
+                                                    setSelectedAlertSymbol('all');
+                                                }
+                                            }}
+                                        />
+                                    </div>
                                     <Button variant="outline" size="icon" onClick={() => setAlerts({})} aria-label="Clear All Alerts">
                                         <Trash2 className="h-4 w-4" />
                                     </Button>
@@ -748,6 +753,7 @@ export function Dashboard() {
     
 
     
+
 
 
 
