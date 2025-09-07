@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
@@ -25,6 +24,7 @@ import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Input } from '@/components/ui/input';
+import { Combobox } from '@/components/ui/combobox';
 
 const MAX_HISTORY_POINTS = 300; // Approx 25 minutes of data at 5s intervals
 
@@ -75,7 +75,6 @@ export function Dashboard() {
   const [alerts, setAlerts] = useState<Record<string, Alert[]>>({});
   const [threshold, setThreshold] = useState(0.5);
   const [summary, setSummary] = useState<{ loading: boolean; text: string }>({ loading: false, text: '' });
-  const [selectedAlertSymbol, setSelectedAlertSymbol] = useState('all');
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
   const [activeTab, setActiveTab] = useState('daily-summary');
@@ -323,12 +322,7 @@ export function Dashboard() {
   const filteredAlerts = useMemo(() => {
     let alertsToFilter = allAlerts;
     
-    // Filter by symbol if a specific symbol is selected (and not 'all')
-    if (selectedAlertSymbol !== 'all') {
-      alertsToFilter = (alerts[selectedAlertSymbol] || []).map(alert => ({ ...alert, symbol: selectedAlertSymbol }));
-    }
-    
-    // Further filter by the search term
+    // Filter by the search term
     if (symbolSearch) {
       alertsToFilter = alertsToFilter.filter(alert =>
         alert.symbol.toLowerCase().includes(symbolSearch.toLowerCase())
@@ -336,7 +330,7 @@ export function Dashboard() {
     }
     
     return alertsToFilter.sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime());
-  }, [alerts, selectedAlertSymbol, allAlerts, symbolSearch]);
+  }, [alerts, allAlerts, symbolSearch]);
   
   const alertChartData = useMemo(() => {
     const symbolAlerts = alerts[selectedChartSymbol] || [];
@@ -366,12 +360,12 @@ export function Dashboard() {
     }, {} as Record<string, (Alert & {symbol: string})[]>);
 
     return Object.entries(groupedBySymbol)
-      .sort(([, a], [, b]) => b.length - a.length)
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
-        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
-      }));
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
+      }))
+      .sort((a, b) => b.count - a.count);
   }, [alerts]);
 
 
@@ -380,6 +374,13 @@ export function Dashboard() {
       symbol.toLowerCase().includes(symbolSearch.toLowerCase())
     );
   }, [symbolSearch]);
+
+  const chartComboboxItems = useMemo(() => {
+      return SYMBOLS_TO_WATCH.map(symbol => ({
+          value: symbol,
+          label: symbol.replace('.P', '')
+      }));
+  }, []);
 
 
   return (
@@ -609,16 +610,15 @@ export function Dashboard() {
                                 <CardDescription>Live price movements for the selected symbol, updated every 5 seconds.</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <Select value={selectedChartSymbol} onValueChange={setSelectedChartSymbol}>
-                                    <SelectTrigger className="w-full sm:w-[300px]">
-                                        <SelectValue placeholder="Select a symbol" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {SYMBOLS_TO_WATCH.map(symbol => (
-                                            <SelectItem key={symbol} value={symbol}>{symbol.replace('.P', '')}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <Combobox
+                                    items={chartComboboxItems}
+                                    value={selectedChartSymbol}
+                                    onChange={setSelectedChartSymbol}
+                                    placeholder="Select a symbol..."
+                                    searchPlaceholder="Search symbols..."
+                                    notfoundtext="No symbols found."
+                                    className="w-full sm:w-[300px]"
+                                />
                                 {realTimeChartData.length > 1 ? (
                                     <ChartContainer config={chartConfig} className="h-[250px] w-full">
                                         <AreaChart data={realTimeChartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
@@ -650,16 +650,15 @@ export function Dashboard() {
                                 <CardDescription>Historical price chart based on triggered alerts.</CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                <Select value={selectedChartSymbol} onValueChange={setSelectedChartSymbol}>
-                                    <SelectTrigger className="w-full sm:w-[300px]">
-                                        <SelectValue placeholder="Select a symbol" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {SYMBOLS_TO_WATCH.map(symbol => (
-                                            <SelectItem key={symbol} value={symbol}>{symbol.replace('.P', '')}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <Combobox
+                                    items={chartComboboxItems}
+                                    value={selectedChartSymbol}
+                                    onChange={setSelectedChartSymbol}
+                                    placeholder="Select a symbol..."
+                                    searchPlaceholder="Search symbols..."
+                                    notfoundtext="No symbols found."
+                                    className="w-full sm:w-[300px]"
+                                />
                                 {alertChartData.length > 1 ? (
                                     <ChartContainer config={chartConfig} className="h-[250px] w-full">
                                         <AreaChart data={alertChartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
@@ -698,10 +697,6 @@ export function Dashboard() {
                                             value={symbolSearch}
                                             onChange={(e) => {
                                                 setSymbolSearch(e.target.value);
-                                                // If user is searching, show all symbols
-                                                if (e.target.value) {
-                                                    setSelectedAlertSymbol('all');
-                                                }
                                             }}
                                         />
                                     </div>
@@ -755,6 +750,7 @@ export function Dashboard() {
     
 
     
+
 
 
 
