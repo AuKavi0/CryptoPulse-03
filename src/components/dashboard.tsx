@@ -127,7 +127,7 @@ export function Dashboard() {
 
                     if (Math.abs(priceChange) >= threshold && oldPriceData) {
                         const newAlert: Alert = {
-                            id: `${symbol}_${Date.now()}_${Math.random()}`,
+                            id: `${symbol}_${new Date().toISOString()}_${Math.random()}`,
                             percent: priceChange,
                             old: oldPrice,
                             new: newPrice,
@@ -201,10 +201,11 @@ export function Dashboard() {
         const savedAlerts = localStorage.getItem('cryptoPulseAlerts');
         if (savedAlerts) {
             const parsedAlerts = JSON.parse(savedAlerts);
+            // Ensure every loaded alert has a unique ID
             Object.keys(parsedAlerts).forEach(symbol => {
                 parsedAlerts[symbol].forEach((alert: Alert) => {
                     if (!alert.id) {
-                        alert.id = `${symbol}_${Date.now()}_${Math.random()}`;
+                        alert.id = `${symbol}_${new Date().toISOString()}_${Math.random()}`;
                     }
                 });
             });
@@ -332,10 +333,10 @@ export function Dashboard() {
 
     return Object.entries(groupedBySymbol)
       .sort(([, a], [, b]) => b.length - a.length)
-      .map(([symbol, alerts]) => ({
+      .map(([symbol, symbolAlerts]) => ({
         symbol,
-        count: alerts.length,
-        alerts: alerts.sort((a,b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime())
+        count: symbolAlerts.length,
+        alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
       }));
   }, [alerts]);
 
@@ -505,7 +506,7 @@ export function Dashboard() {
                                     <div className="text-center text-muted-foreground py-10 border rounded-md">No alerts triggered yet.</div>
                                 ) : (
                                     <div className="space-y-4">
-                                    {structuredSummaryData.map(({ symbol, count, alerts }) => (
+                                    {structuredSummaryData.map(({ symbol, count, alerts: symbolAlerts }) => (
                                         <div 
                                             key={symbol}
                                             className="p-4 rounded-lg hover:bg-muted cursor-pointer transition-colors"
@@ -516,7 +517,7 @@ export function Dashboard() {
                                           </h3>
                                           <hr className="my-2 border-dashed" />
                                           <div className="space-y-2 text-sm">
-                                              {alerts.map((alert, index) => (
+                                              {symbolAlerts.map((alert) => (
                                                   <div key={alert.id} className="flex justify-between items-center">
                                                       <div className="flex items-center gap-2">
                                                           <span>{alert.time}:</span>
@@ -709,7 +710,3 @@ export function Dashboard() {
       </div>
   );
 }
-
-    
-
-    
