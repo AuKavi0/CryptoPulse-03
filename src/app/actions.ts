@@ -3,7 +3,7 @@
 
 import { summarizeDailyPriceTrends, type SummarizeDailyPriceTrendsInput } from '@/ai/flows/summarize-daily-price-trends';
 import { generateNewsFeed, type GenerateNewsFeedInput, type GenerateNewsFeedOutput } from '@/ai/flows/generate-news-feed';
-import { generateTradingSignal, type GenerateTradingSignalInput, type GenerateTradingSignalOutput } from '@/ai/flows/generate-trading-signal';
+import { generateAllTradingSignals, generateTradingSignal, type GenerateTradingSignalInput, type GenerateTradingSignalOutput } from '@/ai/flows/generate-trading-signal';
 import { z } from 'zod';
 
 export async function getSummary(input: SummarizeDailyPriceTrendsInput): Promise<string> {
@@ -39,4 +39,12 @@ export async function getTradingSignal(input: GenerateTradingSignalInput): Promi
         throw new Error("The GEMINI_API_KEY environment variable is not set.");
     }
     return await generateTradingSignal(input);
+}
+
+export async function getAllTradingSignals(): Promise<GenerateTradingSignalOutput[]> {
+    if (!process.env.GEMINI_API_KEY) {
+        throw new Error("The GEMINI_API_KEY environment variable is not set.");
+    }
+    const result = await generateAllTradingSignals();
+    return result.signals;
 }

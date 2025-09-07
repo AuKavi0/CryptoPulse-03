@@ -2,15 +2,17 @@
 'use server';
 
 /**
- * @fileOverview Generates a trading signal based on technical indicators.
- * - generateTradingSignal - Analyzes a symbol for bullish or bearish signals.
- * - GenerateTradingSignalInput - Input for the function.
- * - GenerateTradingSignalOutput - Output for the function.
+ * @fileOverview Generates trading signals based on technical indicators.
+ * - generateTradingSignal - Analyzes a single symbol for bullish or bearish signals.
+ * - generateAllTradingSignals - Analyzes all watched symbols and returns active signals.
+ * - GenerateTradingSignalInput - Input for the single-symbol function.
+ * - GenerateTradingSignalOutput - Output for the signal generation functions.
  */
 
 import { ai } from '@/ai/genkit';
-import { z } from 'genkit';
+import { z } from 'zod';
 import { calculateATR, calculateAverageVolume, calculateEMA, calculateRSI, type OHLCV } from '@/lib/technical-analysis';
+import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 
 
 // --- Configuration ---
@@ -48,7 +50,11 @@ async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | 
         const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${apiSymbol}&interval=${timeframe}&limit=200`;
         const response = await fetch(url);
         if (!response.ok) {
-            throw new Error(`Failed to fetch data from Binance: ${response.statusText}`);
+            // It's common for symbols to not be found, so we don't log this as a hard error.
+            if (response.status !== 404) {
+                 console.warn(`API Error for ${symbol}: ${response.statusText}`);
+            }
+            return null;
         }
         const data = await response.json() as (string | number)[][];
         
@@ -61,7 +67,8 @@ async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | 
             volume: Number(d[5]),
         }));
     } catch (e: any) {
-        console.error(`Error fetching data for ${symbol}: ${e.message}`);
+        // Mute connection errors etc.
+        // console.error(`Error fetching data for ${symbol}: ${e.message}`);
         return null;
     }
 }
@@ -170,5 +177,46 @@ const generateTradingSignalFlow = ai.defineFlow(
     }
 
     return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Trading conditions were not met for a signal." };
+  }
+);
+
+
+// --- Flow to scan all symbols ---
+
+const AllSignalsOutputSchema = z.object({
+    signals: z.array(GenerateTradingSignalOutputSchema).describe('A list of all active trading signals found.')
+});
+export type AllSignalsOutput = z.infer<typeof AllSignalsOutputSchema>;
+
+
+export async function generateAllTradingSignals(): Promise<AllSignalsOutput> {
+  return generateAllTradingSignalsFlow();
+}
+
+const generateAllTradingSignalsFlow = ai.defineFlow(
+  {
+    name: 'generateAllTradingSignalsFlow',
+    inputSchema: z.void(),
+    outputSchema: AllSignalsOutputSchema,
+  },
+  async () => {
+    console.log(`Starting scan of ${SYMBOLS_TO_WATCH.length} symbols.`);
+    const timeframe = '1h';
+    
+    // Concurrently run the analysis on all symbols
+    const analysisPromises = SYMBOLS_TO_WATCH.map(symbol => 
+      generateTradingSignalFlow({ symbol, timeframe })
+    );
+
+    const results = await Promise.all(analysisPromises);
+
+    // Filter out symbols that didn't produce a signal
+    const activeSignals = results.filter(result => result.signalType !== 'NO_SIGNAL');
+    
+    console.log(`Scan complete. Found ${activeSignals.length} active signals.`);
+    
+    return {
+      signals: activeSignals,
+    };
   }
 );
