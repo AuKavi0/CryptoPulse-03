@@ -384,7 +384,7 @@ export function Dashboard() {
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
                     <SheetTrigger asChild>
                         <Button variant="outline" size="icon">
-                            <Newspaper className="h-5 w-5" />
+                            <Newspaper className="h-6 w-6" />
                             <span className="sr-only">Open News Feed</span>
                         </Button>
                     </SheetTrigger>
