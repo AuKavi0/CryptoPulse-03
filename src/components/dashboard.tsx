@@ -383,7 +383,7 @@ export function Dashboard() {
             <div className="flex items-stretch gap-2">
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
                     <SheetTrigger asChild>
-                        <Button variant="outline" size="icon" className="w-auto">
+                        <Button variant="outline" size="icon" className="aspect-square w-auto h-full">
                             <Bell className="h-5 w-5" />
                             <span className="sr-only">Open News Feed</span>
                         </Button>
