@@ -13,7 +13,10 @@ export async function getSummary(input: SummarizeDailyPriceTrendsInput): Promise
   
   try {
     const result = await summarizeDailyPriceTrends(input);
-    return result.summary;
+    if (result && result.summary) {
+        return result.summary;
+    }
+    throw new Error("The AI model failed to return a valid summary.");
   } catch (error: any) {
     console.error("Error generating summary:", error);
     
@@ -43,8 +46,9 @@ export async function getTradingSignal(input: GenerateTradingSignalInput): Promi
 
 export async function getAllTradingSignals(): Promise<GenerateTradingSignalOutput[]> {
     if (!process.env.GEMINI_API_KEY) {
-        throw new Error("The GEMINI_API_KEY environment variable is not set.");
+        throw new error("The GEMINI_API_KEY environment variable is not set.");
     }
     const result = await generateAllTradingSignals();
     return result.signals;
 }
+
