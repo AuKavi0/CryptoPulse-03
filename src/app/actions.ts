@@ -46,7 +46,7 @@ export async function getTradingSignal(input: GenerateTradingSignalInput): Promi
 
 export async function getAllTradingSignals(): Promise<GenerateTradingSignalOutput[]> {
     if (!process.env.GEMINI_API_KEY) {
-        throw new error("The GEMINI_API_KEY environment variable is not set.");
+        throw new Error("The GEMINI_API_KEY environment variable is not set.");
     }
     const result = await generateAllTradingSignals();
     return result.signals;
