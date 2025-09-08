@@ -71,7 +71,7 @@ const newsFeedPrompt = ai.definePrompt({
     input: { schema: GenerateNewsFeedInputSchema },
     output: { schema: GenerateNewsFeedOutputSchema },
     prompt: `You are a savvy crypto market analyst scanning the horizon for the next big pump.
-Your task is to generate a JSON object containing a list of 3-5 recent and realistic-sounding news articles, social media posts, or analyses.
+Your task is to generate a JSON object containing a list of 5-7 recent and realistic-sounding news articles, social media posts, or analyses.
 The JSON object must have a single key: "articles".
 
 {{#if sourceUrl}}
