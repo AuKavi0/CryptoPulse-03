@@ -23,6 +23,7 @@ import { ChartPanel } from './dashboard/chart-panel';
 import { AlertsTab } from './dashboard/alerts-tab';
 import { TradingSignalsSheet } from './dashboard/trading-signals-sheet';
 import { cn } from '@/lib/utils';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
 
 const MAX_HISTORY_POINTS = 720; // Approx 1 hour of data at 5s intervals
 const PRICE_FETCH_BATCH_SIZE = 100;
@@ -495,39 +496,41 @@ const fetchInitialHistory = useCallback(async () => {
                                 {structuredSummaryData.length === 0 ? (
                                     <div className="text-center text-muted-foreground py-10 border rounded-md">No alerts triggered yet.</div>
                                 ) : (
-                                    <div className="space-y-4">
-                                    {structuredSummaryData.map(({ symbol, count, alerts }) => (
-                                        <div 
-                                            key={symbol}
-                                            className="p-4 rounded-lg hover:bg-muted cursor-pointer transition-colors"
-                                            onClick={() => handleAlertClick(symbol)}
-                                        >
-                                          <h3 className="font-bold">
-                                              {symbol.replace('.P', '')} ({count} alerts)
-                                          </h3>
-                                          <hr className="my-2 border-dashed" />
-                                          <div className="space-y-2 text-sm">
-                                              {alerts.map((alert) => (
-                                                  <div key={alert.id} className="flex justify-between items-center">
-                                                      <div className="flex items-center gap-2">
-                                                          <span>{alert.time}:</span>
-                                                          <span className={cn(
-                                                              "font-semibold flex items-center",
-                                                              alert.percent > 0 ? 'text-green-500' : 'text-red-500'
-                                                          )}>
-                                                            {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
-                                                            {alert.percent.toFixed(2)}%
-                                                          </span>
-                                                      </div>
-                                                      <span className="text-muted-foreground text-xs">
-                                                          (${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})
-                                                      </span>
-                                                  </div>
-                                              ))}
-                                          </div>
-                                        </div>
-                                    ))}
-                                    </div>
+                                    <Accordion type="multiple" className="w-full space-y-4">
+                                        {structuredSummaryData.map(({ symbol, count, alerts }) => (
+                                            <AccordionItem value={symbol} key={symbol} className="border-b-0">
+                                                <AccordionTrigger
+                                                    className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors"
+                                                    onClick={() => handleAlertClick(symbol)}
+                                                >
+                                                     <h3 className="font-bold text-left">
+                                                        {symbol.replace('.P', '')} ({count} alerts)
+                                                    </h3>
+                                                </AccordionTrigger>
+                                                <AccordionContent className="p-4 pt-0">
+                                                    <div className="space-y-2 text-sm pl-4 border-l-2 border-dashed ml-2">
+                                                        {alerts.map((alert) => (
+                                                            <div key={alert.id} className="flex justify-between items-center">
+                                                                <div className="flex items-center gap-2">
+                                                                    <span>{alert.time}:</span>
+                                                                    <span className={cn(
+                                                                        "font-semibold flex items-center",
+                                                                        alert.percent > 0 ? 'text-green-500' : 'text-red-500'
+                                                                    )}>
+                                                                      {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
+                                                                      {alert.percent.toFixed(2)}%
+                                                                    </span>
+                                                                </div>
+                                                                <span className="text-muted-foreground text-xs">
+                                                                    (${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})
+                                                                </span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </AccordionContent>
+                                            </AccordionItem>
+                                        ))}
+                                    </Accordion>
                                 )}
                                 </ScrollArea>
                             </CardContent>
@@ -607,4 +610,5 @@ export const formatPriceFixed = (price: number | null) => {
     }
     return price.toFixed(2);
 }
+
 
