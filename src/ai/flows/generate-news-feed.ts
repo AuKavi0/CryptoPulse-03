@@ -71,7 +71,8 @@ const newsFeedPrompt = ai.definePrompt({
     input: { schema: GenerateNewsFeedInputSchema },
     output: { schema: GenerateNewsFeedOutputSchema },
     prompt: `You are a savvy crypto market analyst scanning the horizon for the next big pump.
-Your task is to generate a list of 3-5 recent and realistic-sounding news articles, social media posts, or analyses.
+Your task is to generate a JSON object containing a list of 3-5 recent and realistic-sounding news articles, social media posts, or analyses.
+The JSON object must have a single key: "articles".
 
 {{#if sourceUrl}}
 First, use the fetchWebPage tool to get the content from this URL: {{sourceUrl}}.
@@ -81,7 +82,7 @@ Generate articles based on the following topics: {{topics}}.
 {{/if}}
 
 
-For each item, provide:
+For each item in the "articles" array, provide:
 - A compelling, attention-grabbing headline.
 - A summary of one or two paragraphs explaining why this could lead to a price pump (e.g., new partnership, tokenomics change, celebrity endorsement, rising sentiment).
 - A realistic source. This can be a major crypto news outlet (like CoinDesk, Decrypt) or a fictional but plausible influencer handle (e.g., "@WhaleWatcher", "@SmartMoneyETH").
