@@ -51,22 +51,30 @@ async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | 
         const url = `${baseUrl}/fapi/v1/klines?symbol=${apiSymbol}&interval=${timeframe}&limit=200`;
         const response = await fetch(url);
         if (!response.ok) {
-            // It's common for symbols to not be found, so we don't log this as a hard error.
             if (response.status !== 404) {
-                 console.warn(`API Error for ${symbol}: ${response.statusText}`);
+                 console.warn(`API Error for ${symbol}: ${response.status} ${response.statusText}`);
             }
             return null;
         }
-        const data = await response.json() as (string | number)[][];
-        
-        return data.map(d => ({
-            timestamp: Number(d[0]),
-            open: Number(d[1]),
-            high: Number(d[2]),
-            low: Number(d[3]),
-            close: Number(d[4]),
-            volume: Number(d[5]),
-        }));
+
+        try {
+            const data = await response.json() as (string | number)[][];
+            if (!Array.isArray(data)) {
+                return null;
+            }
+            return data.map(d => ({
+                timestamp: Number(d[0]),
+                open: Number(d[1]),
+                high: Number(d[2]),
+                low: Number(d[3]),
+                close: Number(d[4]),
+                volume: Number(d[5]),
+            }));
+        } catch (jsonError) {
+             console.warn(`Failed to parse JSON for ${symbol}:`, jsonError);
+             return null;
+        }
+
     } catch (e: any) {
         // Mute connection errors etc.
         // console.error(`Error fetching data for ${symbol}: ${e.message}`);
