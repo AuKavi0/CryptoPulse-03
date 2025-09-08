@@ -15,7 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Icons } from "@/components/icons";
-import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Bot, Bell, Newspaper, Clock, Building2, BarChart } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Bot, Bell, Newspaper, Clock, Building2, BarChart, TrendingUp } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { LivePriceList } from './dashboard/live-price-list';
@@ -68,7 +68,7 @@ export function Dashboard() {
     setNewsFeed({ loading: true, articles: [] });
     try {
         const topics = ["Meme coin hype", "Solana ecosystem", "Base chain narrative", "AI-related crypto tokens", "Upcoming token unlocks", "Influencer mentions"];
-        const result = await getNewsFeed({ topics });
+        const result = await getNewsFeed({ topics, sourceUrl: "https://www.binance.com/en/support/announcement/list/48" });
         setNewsFeed({ loading: false, articles: result.articles });
     } catch (error) {
         console.error("Error fetching news:", error);
@@ -607,3 +607,4 @@ export const formatPriceFixed = (price: number | null) => {
     }
     return price.toFixed(2);
 }
+

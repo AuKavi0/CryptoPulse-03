@@ -11,9 +11,39 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
+import { parse } from 'node-html-parser';
+
+
+const fetchWebPage = ai.defineTool(
+    {
+        name: 'fetchWebPage',
+        description: 'Fetches the text content of a web page.',
+        inputSchema: z.object({
+            url: z.string().describe('The URL of the web page to fetch.'),
+        }),
+        outputSchema: z.string(),
+    },
+    async ({url}) => {
+        try {
+            const fetch = (await import('node-fetch')).default;
+            const response = await fetch(url);
+            if (!response.ok) {
+                return `Error: Failed to fetch the page. Status code: ${response.status}`;
+            }
+            const html = await response.text();
+            const root = parse(html);
+            const textContent = root.querySelector('body')?.innerText || '';
+            return textContent.substring(0, 5000); // Limit the content size
+        } catch (e: any) {
+            return `Error: Could not fetch the web page. ${e.message}`;
+        }
+    }
+);
+
 
 const GenerateNewsFeedInputSchema = z.object({
   topics: z.array(z.string()).describe('A list of financial topics to generate news about.'),
+  sourceUrl: z.string().optional().describe('An optional URL to source the news from.'),
 });
 export type GenerateNewsFeedInput = z.infer<typeof GenerateNewsFeedInputSchema>;
 
@@ -37,10 +67,19 @@ export async function generateNewsFeed(input: GenerateNewsFeedInput): Promise<Ge
 
 const newsFeedPrompt = ai.definePrompt({
     name: 'newsFeedPrompt',
+    tools: [fetchWebPage],
     input: { schema: GenerateNewsFeedInputSchema },
     output: { schema: GenerateNewsFeedOutputSchema },
     prompt: `You are a savvy crypto market analyst scanning the horizon for the next big pump.
-Your task is to generate a list of 3-5 recent and realistic-sounding news articles, social media posts, or analyses based on the following topics: {{topics}}.
+Your task is to generate a list of 3-5 recent and realistic-sounding news articles, social media posts, or analyses.
+
+{{#if sourceUrl}}
+First, use the fetchWebPage tool to get the content from this URL: {{sourceUrl}}.
+Base your articles primarily on the information you find there.
+{{else}}
+Generate articles based on the following topics: {{topics}}.
+{{/if}}
+
 
 For each item, provide:
 - A compelling, attention-grabbing headline.
