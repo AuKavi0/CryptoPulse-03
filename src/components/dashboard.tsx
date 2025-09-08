@@ -25,6 +25,8 @@ import { TradingSignalsSheet } from './dashboard/trading-signals-sheet';
 import { cn } from '@/lib/utils';
 
 const MAX_HISTORY_POINTS = 720; // Approx 1 hour of data at 5s intervals
+const PRICE_FETCH_BATCH_SIZE = 100;
+const HISTORY_FETCH_BATCH_SIZE = 20;
 
 export type PriceData = {
   current: number;
@@ -171,38 +173,48 @@ export function Dashboard() {
 
   const fetchPrices = useCallback(async () => {
     try {
-      const baseUrl = process.env.NEXT_PUBLIC_BINANCE_API_URL || 'https://fapi.binance.com';
-      const symbolsParam = JSON.stringify(SYMBOLS_TO_WATCH.map(s => s.replace('.P', '')));
-      const response = await fetch(`${baseUrl}/fapi/v1/ticker/price?symbols=${symbolsParam}`);
-      if (!response.ok) {
-        throw new Error('Failed to fetch prices from Binance API');
-      }
-      const data: BinanceTickerResponse = await response.json();
-      processPriceData(data);
-    } catch (error) {
-      console.error(error);
-      toast({
-        title: "Error Fetching Prices",
-        description: "Could not fetch data from Binance API.",
-        variant: "destructive",
-      });
-    }
-  }, [processPriceData, toast]);
-
-    const fetchInitialHistory = useCallback(async () => {
-        console.log("Fetching initial 1-hour history for all symbols...");
         const baseUrl = process.env.NEXT_PUBLIC_BINANCE_API_URL || 'https://fapi.binance.com';
-        const historyPromises = SYMBOLS_TO_WATCH.map(async (symbol) => {
+        const symbolsToFetch = SYMBOLS_TO_WATCH.map(s => s.replace('.P', ''));
+        let allData: BinanceTickerResponse = [];
+
+        for (let i = 0; i < symbolsToFetch.length; i += PRICE_FETCH_BATCH_SIZE) {
+            const batch = symbolsToFetch.slice(i, i + PRICE_FETCH_BATCH_SIZE);
+            const symbolsParam = JSON.stringify(batch);
+            const response = await fetch(`${baseUrl}/fapi/v1/ticker/price?symbols=${symbolsParam}`);
+            if (!response.ok) {
+                throw new Error(`Failed to fetch prices for batch starting at index ${i}`);
+            }
+            const data: BinanceTickerResponse = await response.json();
+            allData = allData.concat(data);
+        }
+        processPriceData(allData);
+    } catch (error) {
+        console.error(error);
+        toast({
+            title: "Error Fetching Prices",
+            description: "Could not fetch data from Binance API.",
+            variant: "destructive",
+        });
+    }
+}, [processPriceData, toast]);
+
+const fetchInitialHistory = useCallback(async () => {
+    console.log("Fetching initial 1-hour history for all symbols...");
+    const baseUrl = process.env.NEXT_PUBLIC_BINANCE_API_URL || 'https://fapi.binance.com';
+    const initialHistory: Record<string, { time: string; price: number }[]> = {};
+
+    for (let i = 0; i < SYMBOLS_TO_WATCH.length; i += HISTORY_FETCH_BATCH_SIZE) {
+        const batch = SYMBOLS_TO_WATCH.slice(i, i + HISTORY_FETCH_BATCH_SIZE);
+        const historyPromises = batch.map(async (symbol) => {
             try {
                 const apiSymbol = symbol.replace('.P', '');
-                // Fetch 1-minute klines for the last hour (60 points)
                 const response = await fetch(`${baseUrl}/fapi/v1/klines?symbol=${apiSymbol}&interval=1m&limit=60`);
                 if (!response.ok) return { symbol, data: [] };
 
                 const data: BinanceKlinesResponse = await response.json();
                 const history = data.map(d => ({
                     time: new Date(d[0] as number).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }),
-                    price: Number(d[4]), // Closing price
+                    price: Number(d[4]),
                 }));
                 return { symbol, data: history };
             } catch (error) {
@@ -210,17 +222,17 @@ export function Dashboard() {
                 return { symbol, data: [] };
             }
         });
-
+        
         const results = await Promise.all(historyPromises);
-        const initialHistory: Record<string, { time: string; price: number }[]> = {};
         for (const result of results) {
             if (result) {
                 initialHistory[result.symbol] = result.data;
             }
         }
-        setPriceHistory(initialHistory);
-        console.log("Initial history fetched and set.");
-    }, []);
+        setPriceHistory(prev => ({...prev, ...initialHistory}));
+    }
+    console.log("Initial history fetched and set.");
+}, []);
 
   
   useEffect(() => {
