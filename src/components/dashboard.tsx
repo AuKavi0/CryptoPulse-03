@@ -15,7 +15,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { Icons } from "@/components/icons";
-import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Bot, Bell, Newspaper, Clock, Building2, BarChart, TrendingUp } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Bot, Bell, Newspaper, Clock, Building2, BarChart, TrendingUp, Search } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { LivePriceList } from './dashboard/live-price-list';
@@ -24,6 +24,7 @@ import { AlertsTab } from './dashboard/alerts-tab';
 import { TradingSignalsSheet } from './dashboard/trading-signals-sheet';
 import { cn } from '@/lib/utils';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
+import { Input } from './ui/input';
 
 const MAX_HISTORY_POINTS = 720; // Approx 1 hour of data at 5s intervals
 const PRICE_FETCH_BATCH_SIZE = 100;
@@ -371,14 +372,20 @@ const fetchInitialHistory = useCallback(async () => {
       return acc;
     }, {} as Record<string, Alert[]>);
 
-    return Object.entries(groupedBySymbol)
+    let data = Object.entries(groupedBySymbol)
       .map(([symbol, symbolAlerts]) => ({
         symbol,
         count: symbolAlerts.length,
         alerts: symbolAlerts.sort((a,b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())
       }))
       .sort((a, b) => b.count - a.count);
-  }, [alerts]);
+
+    if (symbolSearch) {
+      data = data.filter(item => item.symbol.toLowerCase().includes(symbolSearch.toLowerCase()));
+    }
+
+    return data;
+  }, [alerts, symbolSearch]);
 
   return (
       <div className="flex flex-col min-h-screen bg-background">
@@ -490,11 +497,22 @@ const fetchInitialHistory = useCallback(async () => {
                             <CardHeader>
                                 <CardTitle>Daily Price Change Summary</CardTitle>
                                 <CardDescription>Sorted by most frequent alerts. Click to see alert-based price history.</CardDescription>
+                                <div className="relative pt-2">
+                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                    <Input
+                                        placeholder="Search summarized alerts..."
+                                        className="pl-9"
+                                        value={symbolSearch}
+                                        onChange={(e) => setSymbolSearch(e.target.value)}
+                                    />
+                                </div>
                             </CardHeader>
                             <CardContent>
-                                <ScrollArea className="h-[calc(100vh-320px)]">
+                                <ScrollArea className="h-[calc(100vh-380px)]">
                                 {structuredSummaryData.length === 0 ? (
-                                    <div className="text-center text-muted-foreground py-10 border rounded-md">No alerts triggered yet.</div>
+                                    <div className="text-center text-muted-foreground py-10 border rounded-md">
+                                      {symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts triggered yet."}
+                                    </div>
                                 ) : (
                                     <Accordion type="multiple" className="w-full space-y-4">
                                         {structuredSummaryData.map(({ symbol, count, alerts }) => (

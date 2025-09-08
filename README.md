@@ -1,3 +1,4 @@
+
 # Crypto Pulse: AI-Powered Crypto Monitoring Dashboard
 
 Welcome to Crypto Pulse, a comprehensive, real-time cryptocurrency monitoring dashboard designed to provide traders and enthusiasts with an edge in the fast-paced crypto market. This application combines live data feeds, customizable alerts, and powerful AI-driven analysis into a single, intuitive interface.
