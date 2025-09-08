@@ -67,7 +67,7 @@ export function Dashboard() {
   const fetchNews = useCallback(async () => {
     setNewsFeed({ loading: true, articles: [] });
     try {
-        const topics = ["Federal Reserve Board", "Bureau of Labor Statistics (BLS)", "Federal Reserve Economic Data", "US economic policy", "inflation data", "employment rates"];
+        const topics = ["Meme coin hype", "Solana ecosystem", "Base chain narrative", "AI-related crypto tokens", "Upcoming token unlocks", "Influencer mentions"];
         const result = await getNewsFeed({ topics });
         setNewsFeed({ loading: false, articles: result.articles });
     } catch (error) {
@@ -392,15 +392,15 @@ const fetchInitialHistory = useCallback(async () => {
                 <Sheet onOpenChange={(open) => open && fetchNews()}>
                     <SheetTrigger asChild>
                         <Button variant="outline" className="aspect-square">
-                            <Bell className="h-5 w-5" />
+                            <Newspaper className="h-5 w-5" />
                             <span className="sr-only">Open News Feed</span>
                         </Button>
                     </SheetTrigger>
                     <SheetContent className="w-full sm:max-w-md">
                         <SheetHeader>
-                            <SheetTitle>Financial News Feed</SheetTitle>
+                            <SheetTitle>Crypto Intelligence Feed</SheetTitle>
                             <SheetDescription>
-                                AI-generated news summaries from sources like Bloomberg, based on economic indicators.
+                                AI-generated news and analysis about potential market-moving events.
                             </SheetDescription>
                         </SheetHeader>
                         <ScrollArea className="h-[calc(100vh-120px)] mt-4 pr-4">

@@ -18,10 +18,10 @@ const GenerateNewsFeedInputSchema = z.object({
 export type GenerateNewsFeedInput = z.infer<typeof GenerateNewsFeedInputSchema>;
 
 const NewsArticleSchema = z.object({
-    headline: z.string().describe('The headline of the news article.'),
-    summary: z.string().describe('A one to two paragraph summary of the news article.'),
-    source: z.string().describe('The source of the news, e.g., "Bloomberg".'),
-    publishedDate: z.string().describe('The publication date of the article in a human-readable format, e.g., "2 hours ago".'),
+    headline: z.string().describe('The headline of the news article or social media post.'),
+    summary: z.string().describe('A one to two paragraph summary of the news or analysis.'),
+    source: z.string().describe('The source of the news, e.g., "CoinDesk", "Decrypt", or a social media handle like "@CryptoCred".'),
+    publishedDate: z.string().describe('The publication date of the article in a human-readable format, e.g., "45 minutes ago".'),
 });
 type NewsArticle = z.infer<typeof NewsArticleSchema>;
 
@@ -39,19 +39,19 @@ const newsFeedPrompt = ai.definePrompt({
     name: 'newsFeedPrompt',
     input: { schema: GenerateNewsFeedInputSchema },
     output: { schema: GenerateNewsFeedOutputSchema },
-    prompt: `You are a financial news correspondent for Bloomberg.
-Your task is to generate a list of 3-5 recent and realistic-sounding news articles based on the following topics: {{topics}}.
+    prompt: `You are a savvy crypto market analyst scanning the horizon for the next big pump.
+Your task is to generate a list of 3-5 recent and realistic-sounding news articles, social media posts, or analyses based on the following topics: {{topics}}.
 
-For each article, provide:
-- A compelling and professional headline.
-- A summary of one or two paragraphs.
-- The source, which should always be "Bloomberg".
-- A recent, human-readable publication date (e.g., "45 minutes ago", "3 hours ago").
+For each item, provide:
+- A compelling, attention-grabbing headline.
+- A summary of one or two paragraphs explaining why this could lead to a price pump (e.g., new partnership, tokenomics change, celebrity endorsement, rising sentiment).
+- A realistic source. This can be a major crypto news outlet (like CoinDesk, Decrypt) or a fictional but plausible influencer handle (e.g., "@WhaleWatcher", "@SmartMoneyETH").
+- A recent, human-readable publication date (e.g., "Just now", "15 minutes ago").
 
-Ensure the content is relevant to the current economic climate and sounds authentic.
+Ensure the content is speculative, exciting, and captures the fast-paced, narrative-driven nature of the crypto market.
 `,
     config: {
-        temperature: 0.7,
+        temperature: 0.8,
     },
 });
 
