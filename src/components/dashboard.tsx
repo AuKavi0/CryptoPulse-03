@@ -501,11 +501,18 @@ const fetchInitialHistory = useCallback(async () => {
                                             <AccordionItem value={symbol} key={symbol} className="border-b-0">
                                                 <AccordionTrigger
                                                     className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors"
-                                                    onClick={() => handleAlertClick(symbol)}
                                                 >
-                                                     <h3 className="font-bold text-left">
-                                                        {symbol.replace('.P', '')} ({count} alerts)
-                                                    </h3>
+                                                    <div 
+                                                        className="flex-1 text-left"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleAlertClick(symbol);
+                                                        }}
+                                                    >
+                                                        <h3 className="font-bold">
+                                                            {symbol.replace('.P', '')} ({count} alerts)
+                                                        </h3>
+                                                    </div>
                                                 </AccordionTrigger>
                                                 <AccordionContent className="p-4 pt-0">
                                                     <div className="space-y-2 text-sm pl-4 border-l-2 border-dashed ml-2">
@@ -613,3 +620,6 @@ export const formatPriceFixed = (price: number | null) => {
 
 
 
+
+
+    
