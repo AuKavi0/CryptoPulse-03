@@ -53,16 +53,16 @@ export function ChartPanel({ title, description, selectedSymbol, onSymbolChange,
                     <ChartContainer config={chartConfig} className="h-[250px] w-full">
                         <AreaChart data={chartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
                             <defs>
-                                <linearGradient id={`chart-fill-${title.toLowerCase().replace(' ', '-')}`} x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.8} />
-                                    <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0.1} />
+                                <linearGradient id={`chart-fill-${title.toLowerCase().replace(/\\s+/g, '-')}`} x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="5%" stopColor="var(--color-price)" stopOpacity={0.8} />
+                                    <stop offset="95%" stopColor="var(--color-price)" stopOpacity={0.1} />
                                 </linearGradient>
                             </defs>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                             <XAxis dataKey="time" tickLine={false} axisLine={false} tickMargin={8} />
                             <YAxis domain={['dataMin', 'dataMax']} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: number) => `$${formatPriceFixed(value)}`} />
                             <Tooltip content={<ChartTooltipContent formatter={(value) => `$${formatPriceFixed(value as number)}`} labelFormatter={(label) => `Time: ${label}`} />} />
-                            <Area type="monotone" dataKey="price" stroke="hsl(var(--primary))" fill={`url(#chart-fill-${title.toLowerCase().replace(' ', '-')})`} strokeWidth={2} dot={false} />
+                            <Area type="monotone" dataKey="price" stroke="hsl(var(--primary))" fill={`url(#chart-fill-${title.toLowerCase().replace(/\\s+/g, '-')})`} strokeWidth={2} dot={false} />
                         </AreaChart>
                     </ChartContainer>
                  ) : (
