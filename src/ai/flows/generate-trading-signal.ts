@@ -50,10 +50,13 @@ async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | 
         const baseUrl = process.env.NEXT_PUBLIC_BINANCE_API_URL || 'https://fapi.binance.com';
         const url = `${baseUrl}/fapi/v1/klines?symbol=${apiSymbol}&interval=${timeframe}&limit=200`;
         const response = await fetch(url);
+        
+        if (response.status === 404) {
+            return null; // Symbol not found, return null immediately.
+        }
+
         if (!response.ok) {
-            if (response.status !== 404) {
-                 console.warn(`API Error for ${symbol}: ${response.status} ${response.statusText}`);
-            }
+            console.warn(`API Error for ${symbol}: ${response.status} ${response.statusText}`);
             return null;
         }
 
@@ -227,3 +230,5 @@ const generateAllTradingSignalsFlow = ai.defineFlow(
     };
   }
 );
+
+    
