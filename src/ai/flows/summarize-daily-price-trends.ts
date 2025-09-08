@@ -44,7 +44,7 @@ const summarizeDailyPriceTrendsPrompt = ai.definePrompt({
 - Do not provide a general market overview.
 - Focus exclusively on the data provided in the alerts.
 - Highlight the most significant price increases and decreases.
-- Mention the symbols that were most volatile.
+- Mention which symbols were the most volatile, considering both the number of alerts and the magnitude of the price changes.
 - Your summary should be a single, easy-to-read paragraph.
 
 Price Alerts:

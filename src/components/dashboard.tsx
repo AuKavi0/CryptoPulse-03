@@ -536,8 +536,8 @@ const fetchInitialHistory = useCallback(async () => {
                       <TabsContent value="ai-summary">
                         <Card>
                             <CardHeader>
-                                <CardTitle>AI Daily Summary</CardTitle>
-                                <CardDescription>Get a GenAI summary of today's market volatility based on all triggered alerts.</CardDescription>
+                                <CardTitle>AI Volatility Summary</CardTitle>
+                                <CardDescription>Get a GenAI summary of market action based on all triggered alerts.</CardDescription>
                             </CardHeader>
                             <CardContent>
                                 <Button onClick={handleSummarize} disabled={summary.loading} className="w-full sm:w-auto">
