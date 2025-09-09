@@ -349,6 +349,7 @@ const fetchInitialHistory = useCallback(async () => {
   }, []);
 
   useEffect(() => {
+    if (!isClient) return;
     const totalAlerts = allAlerts.length;
     if (totalAlerts > lastAlertCountRef.current) {
         const latestAlert = [...allAlerts].sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())[0];
@@ -364,7 +365,7 @@ const fetchInitialHistory = useCallback(async () => {
         }
     }
     lastAlertCountRef.current = totalAlerts;
-  }, [allAlerts, showToast, handleToastClick]);
+  }, [allAlerts, showToast, handleToastClick, isClient]);
 
   const handleSummarize = async () => {
     if (allAlerts.length === 0) {
@@ -390,6 +391,7 @@ const fetchInitialHistory = useCallback(async () => {
   };
     
   const alertChartData = useMemo(() => {
+    if (!isClient) return [];
     const symbolAlerts = alerts[selectedChartSymbol] || [];
     if (symbolAlerts.length < 2) return [];
   
@@ -404,13 +406,15 @@ const fetchInitialHistory = useCallback(async () => {
 
     return uniquePricePoints;
 
-  }, [alerts, selectedChartSymbol]);
+  }, [alerts, selectedChartSymbol, isClient]);
 
   const realTimeChartData = useMemo(() => {
+    if (!isClient) return [];
     return priceHistory[selectedChartSymbol] || [];
-  }, [priceHistory, selectedChartSymbol]);
+  }, [priceHistory, selectedChartSymbol, isClient]);
 
   const structuredSummaryData = useMemo(() => {
+    if (!isClient) return [];
     const groupedBySymbol = Object.entries(alerts).reduce((acc, [symbol, symbolAlerts]) => {
       acc[symbol] = symbolAlerts;
       return acc;
@@ -429,7 +433,7 @@ const fetchInitialHistory = useCallback(async () => {
     }
 
     return data;
-  }, [alerts, symbolSearch]);
+  }, [alerts, symbolSearch, isClient]);
 
   return (
       <div className="flex flex-col min-h-screen bg-background">
@@ -554,13 +558,13 @@ const fetchInitialHistory = useCallback(async () => {
                                 </CardHeader>
                                 <CardContent>
                                     <ScrollArea className="h-[calc(100vh-380px)]">
-                                    {structuredSummaryData.length === 0 ? (
+                                    {structuredSummaryData && structuredSummaryData.length === 0 ? (
                                         <div className="text-center text-muted-foreground py-10 border rounded-md">
                                         {symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts triggered yet."}
                                         </div>
                                     ) : (
                                         <Accordion type="multiple" className="w-full space-y-4">
-                                            {structuredSummaryData.map(({ symbol, count, alerts }) => (
+                                            {structuredSummaryData && structuredSummaryData.map(({ symbol, count, alerts }) => (
                                                 <AccordionItem value={symbol} key={symbol} className="border-b-0">
                                                     <AccordionTrigger
                                                         className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors"
@@ -681,5 +685,7 @@ export const formatPriceFixed = (price: number | null) => {
     }
     return price.toFixed(2);
 }
+
+    
 
     
