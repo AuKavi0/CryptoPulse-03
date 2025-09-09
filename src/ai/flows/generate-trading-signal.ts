@@ -241,5 +241,3 @@ const generateAllTradingSignalsFlow = ai.defineFlow(
     };
   }
 );
-
-    
