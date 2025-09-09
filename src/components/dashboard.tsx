@@ -132,6 +132,8 @@ export function Dashboard() {
 
   // Effect for generating alerts based on price changes
   useEffect(() => {
+      if (!isClient) return;
+
       const newGeneratedAlerts: { symbol: string; alert: Alert }[] = [];
       const currentTime = new Date().toLocaleTimeString('en-US', {
           hour12: false,
@@ -171,7 +173,7 @@ export function Dashboard() {
               return updatedAlerts;
           });
       }
-  }, [prices, threshold]);
+  }, [prices, threshold, isClient]);
 
   const fetchPrices = useCallback(async () => {
     try {
@@ -635,3 +637,5 @@ export const formatPriceFixed = (price: number | null) => {
     }
     return price.toFixed(2);
 }
+
+    
