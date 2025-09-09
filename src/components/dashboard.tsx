@@ -175,7 +175,7 @@ export function Dashboard() {
 
   const fetchPrices = useCallback(async () => {
     try {
-        const baseUrl = process.env.NEXT_PUBLIC_BINANCE_API_URL || 'https://fapi.binance.com';
+        const baseUrl = '/api/binance';
         const symbolsToFetch = SYMBOLS_TO_WATCH.map(s => s.replace('.P', ''));
         let allData: BinanceTickerResponse = [];
 
@@ -202,7 +202,7 @@ export function Dashboard() {
 
 const fetchInitialHistory = useCallback(async () => {
     console.log("Fetching initial 1-hour history for all symbols...");
-    const baseUrl = process.env.NEXT_PUBLIC_BINANCE_API_URL || 'https://fapi.binance.com';
+    const baseUrl = '/api/binance';
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
 
     for (let i = 0; i < SYMBOLS_TO_WATCH.length; i += HISTORY_FETCH_BATCH_SIZE) {

@@ -24,6 +24,14 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  async rewrites() {
+    return [
+      {
+        source: '/api/binance/:path*',
+        destination: 'https://fapi.binance.com/:path*',
+      },
+    ]
+  },
   experimental: {
     // This is needed to allow the Next.js dev server to accept requests from the
     // App Hosting preview URL.

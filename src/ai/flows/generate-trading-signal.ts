@@ -43,15 +43,25 @@ tp1: z.number().nullable().describe("The first take-profit target."),
 });
 export type GenerateTradingSignalOutput = z.infer<typeof GenerateTradingSignalOutputSchema>;
 
+function getBaseUrl() {
+    // When running on the server, we need to use the absolute URL.
+    // When running in the browser, the proxy will handle it.
+    if (typeof window === 'undefined') {
+        return 'https://fapi.binance.com';
+    }
+    return '/api/binance';
+}
+
 async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | null> {
     const fetch = (await import('node-fetch')).default;
     try {
         const apiSymbol = symbol.replace('.P', '');
-        const baseUrl = process.env.NEXT_PUBLIC_BINANCE_API_URL || 'https://fapi.binance.com';
+        const baseUrl = getBaseUrl();
         const url = `${baseUrl}/fapi/v1/klines?symbol=${apiSymbol}&interval=${timeframe}&limit=200`;
         const response = await fetch(url);
         
         if (response.status === 404) {
+            console.warn(`Symbol not found on Binance: ${symbol}`);
             return null; // Symbol not found, return null immediately.
         }
 
@@ -63,6 +73,7 @@ async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | 
         try {
             const data = await response.json() as (string | number)[][];
             if (!Array.isArray(data)) {
+                 console.warn(`Unexpected data format for ${symbol}:`, data);
                 return null;
             }
             return data.map(d => ({
