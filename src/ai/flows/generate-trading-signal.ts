@@ -44,12 +44,8 @@ tp1: z.number().nullable().describe("The first take-profit target."),
 export type GenerateTradingSignalOutput = z.infer<typeof GenerateTradingSignalOutputSchema>;
 
 function getBaseUrl() {
-    // When running on the server, we need to use the absolute URL.
-    // When running in the browser, the proxy will handle it.
-    if (typeof window === 'undefined') {
-        return 'https://fapi.binance.com';
-    }
-    return '/api/binance';
+    // This function runs on the server, so it should always use the absolute URL.
+    return 'https://fapi.binance.com';
 }
 
 async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | null> {
