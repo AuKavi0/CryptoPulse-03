@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -60,6 +59,7 @@ export function Dashboard() {
   const [summary, setSummary] = useState<{ loading: boolean; text: string }>({ loading: false, text: '' });
   const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
   const [isClient, setIsClient] = useState(false);
+  const [isInitialized, setIsInitialized] = useState(false);
   const [activeTab, setActiveTab] = useState('daily-summary');
   const lastAlertCountRef = useRef(0);
   const [newsFeed, setNewsFeed] = useState<{ loading: boolean, articles: NewsArticle[] }>({ loading: false, articles: [] });
@@ -241,29 +241,37 @@ const fetchInitialHistory = useCallback(async () => {
   
   useEffect(() => {
     setIsClient(true);
-    try {
-        const savedAlerts = localStorage.getItem('cryptoPulseAlerts');
-        if (savedAlerts) {
-            const parsedAlerts = JSON.parse(savedAlerts);
-            // Ensure every loaded alert has a unique ID
-            Object.keys(parsedAlerts).forEach(symbol => {
-                if (Array.isArray(parsedAlerts[symbol])) {
-                    parsedAlerts[symbol].forEach((alert: any) => { // Use 'any' temporarily for migration
-                        if (!alert.id) {
-                            alert.id = `${symbol}_${new Date().toISOString()}_${Math.random()}`;
-                        }
-                        if (!alert.symbol) {
-                            alert.symbol = symbol;
-                        }
-                    });
-                }
-            });
-            setAlerts(parsedAlerts);
-        }
-    } catch (error) {
-        console.error("Failed to load alerts from localStorage:", error);
-    }
   }, []);
+
+  // Initialization effect for client-side data
+  useEffect(() => {
+    if (isClient) {
+        // Load from localStorage
+        try {
+            const savedAlerts = localStorage.getItem('cryptoPulseAlerts');
+            if (savedAlerts) {
+                const parsedAlerts = JSON.parse(savedAlerts);
+                Object.keys(parsedAlerts).forEach(symbol => {
+                    if (Array.isArray(parsedAlerts[symbol])) {
+                        parsedAlerts[symbol].forEach((alert: any) => {
+                            if (!alert.id) alert.id = `${symbol}_${new Date().toISOString()}_${Math.random()}`;
+                            if (!alert.symbol) alert.symbol = symbol;
+                        });
+                    }
+                });
+                setAlerts(parsedAlerts);
+            }
+        } catch (error) {
+            console.error("Failed to load alerts from localStorage:", error);
+        }
+
+        // Fetch initial data
+        fetchInitialHistory().then(() => {
+            setIsInitialized(true); // Signal that initialization is complete
+        });
+    }
+  }, [isClient, fetchInitialHistory]);
+
 
   const allAlerts = useMemo(() => {
     return Object.values(alerts).flat();
@@ -275,21 +283,22 @@ const fetchInitialHistory = useCallback(async () => {
 
   // Save alerts to localStorage whenever they change
   useEffect(() => {
-    if (isClient) {
+    if (isInitialized) { // Only save after initial load
         try {
             localStorage.setItem('cryptoPulseAlerts', JSON.stringify(alerts));
         } catch (error) {
             console.error("Failed to save alerts to localStorage:", error);
         }
     }
-  }, [alerts, isClient]);
+  }, [alerts, isInitialized]);
 
-    useEffect(() => {
-        if (!isClient) return;
-        fetchInitialHistory();
+  // Price fetching interval
+  useEffect(() => {
+    if (isInitialized) {
         const interval = setInterval(fetchPrices, 5000);
         return () => clearInterval(interval);
-    }, [isClient, fetchInitialHistory, fetchPrices]);
+    }
+  }, [isInitialized, fetchPrices]);
 
   const handleAlertClick = (symbol: string) => {
     setSelectedChartSymbol(symbol);
@@ -473,159 +482,169 @@ const fetchInitialHistory = useCallback(async () => {
             </div>
         </header>
 
-        <main className="flex-grow p-4 sm:p-6 lg:p-8">
-            <div className="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-4 gap-6 h-full">
-                
-                <div className="lg:col-span-1 xl:col-span-1 h-full">
-                    <LivePriceList
-                        prices={prices}
-                        symbolSearch={symbolSearch}
-                        setSymbolSearch={setSymbolSearch}
-                        onSymbolClick={handleSymbolClick}
-                    />
-                </div>
+        {isInitialized ? (
+          <main className="flex-grow p-4 sm:p-6 lg:p-8">
+              <div className="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-4 gap-6 h-full">
+                  
+                  <div className="lg:col-span-1 xl:col-span-1 h-full">
+                      <LivePriceList
+                          prices={prices}
+                          symbolSearch={symbolSearch}
+                          setSymbolSearch={setSymbolSearch}
+                          onSymbolClick={handleSymbolClick}
+                      />
+                  </div>
 
-                <div className="lg:col-span-2 xl:col-span-3">
-                   <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                      <TabsList className="grid w-full grid-cols-5">
-                        <TabsTrigger value="daily-summary"><Newspaper className="mr-2 h-4 w-4" /> Daily Summary</TabsTrigger>
-                        <TabsTrigger value="ai-summary"><Bot className="mr-2 h-4 w-4" /> AI Summary</TabsTrigger>
-                        <TabsTrigger value="real-time-chart"><LineChart className="mr-2 h-4 w-4" /> Real-time Chart</TabsTrigger>
-                        <TabsTrigger value="price-history"><BarChart className="mr-2 h-4 w-4" /> Alert History Chart</TabsTrigger>
-                        <TabsTrigger value="alerts"><Bell className="mr-2 h-4 w-4" /> Price Alerts</TabsTrigger>
-                      </TabsList>
-                      <TabsContent value="daily-summary">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>Daily Price Change Summary</CardTitle>
-                                <CardDescription>Sorted by most frequent alerts. Click to see alert-based price history.</CardDescription>
-                                <div className="relative pt-2">
-                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                    <Input
-                                        placeholder="Search summarized alerts..."
-                                        className="pl-9"
-                                        value={symbolSearch}
-                                        onChange={(e) => setSymbolSearch(e.target.value)}
-                                    />
-                                </div>
-                            </CardHeader>
-                            <CardContent>
-                                <ScrollArea className="h-[calc(100vh-380px)]">
-                                {structuredSummaryData.length === 0 ? (
-                                    <div className="text-center text-muted-foreground py-10 border rounded-md">
-                                      {symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts triggered yet."}
-                                    </div>
-                                ) : (
-                                    <Accordion type="multiple" className="w-full space-y-4">
-                                        {structuredSummaryData.map(({ symbol, count, alerts }) => (
-                                            <AccordionItem value={symbol} key={symbol} className="border-b-0">
-                                                <AccordionTrigger
-                                                    className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors"
-                                                >
-                                                    <div 
-                                                        className="flex-1 text-left"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleAlertClick(symbol);
-                                                        }}
-                                                    >
-                                                        <h3 className="font-bold">
-                                                            {symbol.replace('.P', '')} ({count} alerts)
-                                                        </h3>
-                                                    </div>
-                                                </AccordionTrigger>
-                                                <AccordionContent className="p-4 pt-0">
-                                                    <div className="space-y-2 text-sm pl-4 border-l-2 border-dashed ml-2">
-                                                        {alerts.map((alert) => (
-                                                            <div key={alert.id} className="flex justify-between items-center">
-                                                                <div className="flex items-center gap-2">
-                                                                    <span>{alert.time}:</span>
-                                                                    <span className={cn(
-                                                                        "font-semibold flex items-center",
-                                                                        alert.percent > 0 ? 'text-green-500' : 'text-red-500'
-                                                                    )}>
-                                                                      {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
-                                                                      {alert.percent.toFixed(2)}%
-                                                                    </span>
-                                                                </div>
-                                                                <span className="text-muted-foreground text-xs">
-                                                                    (${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})
-                                                                </span>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </AccordionContent>
-                                            </AccordionItem>
-                                        ))}
-                                    </Accordion>
-                                )}
-                                </ScrollArea>
-                            </CardContent>
-                        </Card>
-                      </TabsContent>
-                      <TabsContent value="ai-summary">
-                        <Card>
-                            <CardHeader>
-                                <CardTitle>AI Volatility Summary</CardTitle>
-                                <CardDescription>Get a GenAI summary of market action based on all triggered alerts.</CardDescription>
-                            </CardHeader>
-                            <CardContent>
-                                <Button onClick={handleSummarize} disabled={summary.loading} className="w-full sm:w-auto">
-                                    {summary.loading ? "Generating..." : <><Sparkles className="mr-2 h-4 w-4" /> Generate Summary of All Alerts</>}
-                                </Button>
-                            </CardContent>
-                            <CardContent>
-                                {summary.loading ? (
-                                    <div className="space-y-2 w-full">
-                                        <Skeleton className="h-4 w-4/5" />
-                                        <Skeleton className="h-4 w-full" />
-                                        <Skeleton className="h-4 w-3/4" />
-                                    </div>
-                                ) : summary.text ? (
-                                    <div className="text-sm prose prose-sm max-w-none bg-muted rounded-md p-4">
-                                        <p>{summary.text}</p>
-                                    </div>
-                                ) : (
-                                    <div className="text-center text-sm text-muted-foreground py-4 w-full border rounded-md">
-                                        Generate a summary to see it here.
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-                      </TabsContent>
-                       <TabsContent value="real-time-chart">
-                            <ChartPanel 
-                                title="Real-time Price Chart"
-                                description="Live price movements for the selected symbol, updated every 5 seconds."
-                                selectedSymbol={selectedChartSymbol}
-                                onSymbolChange={setSelectedChartSymbol}
-                                chartData={realTimeChartData}
-                                noDataText="Waiting for price data..."
-                            />
-                      </TabsContent>
-                      <TabsContent value="price-history">
-                            <ChartPanel 
-                                title="Alert History Chart"
-                                description="Historical price chart based on triggered alerts."
-                                selectedSymbol={selectedChartSymbol}
-                                onSymbolChange={setSelectedChartSymbol}
-                                chartData={alertChartData}
-                                noDataText="Not enough data to display chart. At least 2 alerts are needed."
-                            />
-                      </TabsContent>
-                      <TabsContent value="alerts">
-                        <AlertsTab 
-                            allAlerts={allAlerts}
-                            symbolSearch={symbolSearch}
-                            setSymbolSearch={setSymbolSearch}
-                            setAlerts={setAlerts}
-                            onAlertClick={handleAlertClick}
-                        />
-                      </TabsContent>
-                    </Tabs>
-                </div>
+                  <div className="lg:col-span-2 xl:col-span-3">
+                     <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+                        <TabsList className="grid w-full grid-cols-5">
+                          <TabsTrigger value="daily-summary"><Newspaper className="mr-2 h-4 w-4" /> Daily Summary</TabsTrigger>
+                          <TabsTrigger value="ai-summary"><Bot className="mr-2 h-4 w-4" /> AI Summary</TabsTrigger>
+                          <TabsTrigger value="real-time-chart"><LineChart className="mr-2 h-4 w-4" /> Real-time Chart</TabsTrigger>
+                          <TabsTrigger value="price-history"><BarChart className="mr-2 h-4 w-4" /> Alert History Chart</TabsTrigger>
+                          <TabsTrigger value="alerts"><Bell className="mr-2 h-4 w-4" /> Price Alerts</TabsTrigger>
+                        </TabsList>
+                        <TabsContent value="daily-summary">
+                          <Card>
+                              <CardHeader>
+                                  <CardTitle>Daily Price Change Summary</CardTitle>
+                                  <CardDescription>Sorted by most frequent alerts. Click to see alert-based price history.</CardDescription>
+                                  <div className="relative pt-2">
+                                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                      <Input
+                                          placeholder="Search summarized alerts..."
+                                          className="pl-9"
+                                          value={symbolSearch}
+                                          onChange={(e) => setSymbolSearch(e.target.value)}
+                                      />
+                                  </div>
+                              </CardHeader>
+                              <CardContent>
+                                  <ScrollArea className="h-[calc(100vh-380px)]">
+                                  {structuredSummaryData.length === 0 ? (
+                                      <div className="text-center text-muted-foreground py-10 border rounded-md">
+                                        {symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts triggered yet."}
+                                      </div>
+                                  ) : (
+                                      <Accordion type="multiple" className="w-full space-y-4">
+                                          {structuredSummaryData.map(({ symbol, count, alerts }) => (
+                                              <AccordionItem value={symbol} key={symbol} className="border-b-0">
+                                                  <AccordionTrigger
+                                                      className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors"
+                                                  >
+                                                      <div 
+                                                          className="flex-1 text-left"
+                                                          onClick={(e) => {
+                                                              e.stopPropagation();
+                                                              handleAlertClick(symbol);
+                                                          }}
+                                                      >
+                                                          <h3 className="font-bold">
+                                                              {symbol.replace('.P', '')} ({count} alerts)
+                                                          </h3>
+                                                      </div>
+                                                  </AccordionTrigger>
+                                                  <AccordionContent className="p-4 pt-0">
+                                                      <div className="space-y-2 text-sm pl-4 border-l-2 border-dashed ml-2">
+                                                          {alerts.map((alert) => (
+                                                              <div key={alert.id} className="flex justify-between items-center">
+                                                                  <div className="flex items-center gap-2">
+                                                                      <span>{alert.time}:</span>
+                                                                      <span className={cn(
+                                                                          "font-semibold flex items-center",
+                                                                          alert.percent > 0 ? 'text-green-500' : 'text-red-500'
+                                                                      )}>
+                                                                        {alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}
+                                                                        {alert.percent.toFixed(2)}%
+                                                                      </span>
+                                                                  </div>
+                                                                  <span className="text-muted-foreground text-xs">
+                                                                      (${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})
+                                                                  </span>
+                                                              </div>
+                                                          ))}
+                                                      </div>
+                                                  </AccordionContent>
+                                              </AccordionItem>
+                                          ))}
+                                      </Accordion>
+                                  )}
+                                  </ScrollArea>
+                              </CardContent>
+                          </Card>
+                        </TabsContent>
+                        <TabsContent value="ai-summary">
+                          <Card>
+                              <CardHeader>
+                                  <CardTitle>AI Volatility Summary</CardTitle>
+                                  <CardDescription>Get a GenAI summary of market action based on all triggered alerts.</CardDescription>
+                              </CardHeader>
+                              <CardContent>
+                                  <Button onClick={handleSummarize} disabled={summary.loading} className="w-full sm:w-auto">
+                                      {summary.loading ? "Generating..." : <><Sparkles className="mr-2 h-4 w-4" /> Generate Summary of All Alerts</>}
+                                  </Button>
+                              </CardContent>
+                              <CardContent>
+                                  {summary.loading ? (
+                                      <div className="space-y-2 w-full">
+                                          <Skeleton className="h-4 w-4/5" />
+                                          <Skeleton className="h-4 w-full" />
+                                          <Skeleton className="h-4 w-3/4" />
+                                      </div>
+                                  ) : summary.text ? (
+                                      <div className="text-sm prose prose-sm max-w-none bg-muted rounded-md p-4">
+                                          <p>{summary.text}</p>
+                                      </div>
+                                  ) : (
+                                      <div className="text-center text-sm text-muted-foreground py-4 w-full border rounded-md">
+                                          Generate a summary to see it here.
+                                      </div>
+                                  )}
+                              </CardContent>
+                          </Card>
+                        </TabsContent>
+                         <TabsContent value="real-time-chart">
+                              <ChartPanel 
+                                  title="Real-time Price Chart"
+                                  description="Live price movements for the selected symbol, updated every 5 seconds."
+                                  selectedSymbol={selectedChartSymbol}
+                                  onSymbolChange={setSelectedChartSymbol}
+                                  chartData={realTimeChartData}
+                                  noDataText="Waiting for price data..."
+                              />
+                        </TabsContent>
+                        <TabsContent value="price-history">
+                              <ChartPanel 
+                                  title="Alert History Chart"
+                                  description="Historical price chart based on triggered alerts."
+                                  selectedSymbol={selectedChartSymbol}
+                                  onSymbolChange={setSelectedChartSymbol}
+                                  chartData={alertChartData}
+                                  noDataText="Not enough data to display chart. At least 2 alerts are needed."
+                              />
+                        </TabsContent>
+                        <TabsContent value="alerts">
+                          <AlertsTab 
+                              allAlerts={allAlerts}
+                              symbolSearch={symbolSearch}
+                              setSymbolSearch={setSymbolSearch}
+                              setAlerts={setAlerts}
+                              onAlertClick={handleAlertClick}
+                          />
+                        </TabsContent>
+                      </Tabs>
+                  </div>
+              </div>
+          </main>
+        ) : (
+          <main className="flex-grow p-8 flex items-center justify-center">
+            <div className="text-center space-y-4">
+              <Icons.logo className="h-16 w-16 text-primary mx-auto animate-pulse" />
+              <h2 className="text-2xl font-semibold">Initializing Dashboard...</h2>
+              <p className="text-muted-foreground">Loading historical data and connecting to live feed.</p>
             </div>
-        </main>
+          </main>
+        )}
       </div>
   );
 }
