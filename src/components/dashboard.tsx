@@ -176,7 +176,6 @@ export function Dashboard() {
   useEffect(() => {
       if (!isClient) return;
 
-      const newGeneratedAlerts: { symbol: string; alert: Alert }[] = [];
       const currentTime = new Date().toLocaleTimeString('en-US', {
           hour12: false,
           hour: '2-digit',
@@ -184,9 +183,11 @@ export function Dashboard() {
           second: '2-digit',
       });
 
+      const newGeneratedAlerts: { symbol: string; alert: Alert }[] = [];
+
       for (const symbol in prices) {
           const priceData = prices[symbol];
-          if (priceData.previous !== priceData.current && Math.abs(priceData.change) >= threshold) {
+          if (priceData && priceData.previous !== priceData.current && Math.abs(priceData.change) >= threshold) {
               const newAlert: Alert = {
                   id: `${symbol}_${new Date().toISOString()}_${Math.random()}`,
                   symbol,
