@@ -26,7 +26,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './
 import { Input } from './ui/input';
 
 const MAX_HISTORY_POINTS = 720; // Approx 1 hour of data at 5s intervals
-const PRICE_FETCH_BATCH_SIZE = 100;
+const PRICE_FETCH_BATCH_SIZE = 20;
 const HISTORY_FETCH_BATCH_SIZE = 20;
 
 export type PriceData = {
@@ -126,6 +126,8 @@ export function Dashboard() {
   }, [toast]);
   
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
+    if (!isClient) return;
+
     const currentTime = new Date().toLocaleTimeString('en-US', {
         hour12: false,
         hour: '2-digit',
@@ -170,7 +172,7 @@ export function Dashboard() {
         }
         return nextHistory;
     });
-  }, []);
+  }, [isClient]);
 
   // Effect for generating alerts based on price changes
   useEffect(() => {
@@ -264,7 +266,6 @@ const fetchInitialHistory = useCallback(async () => {
                 }));
                 return { symbol, data: history };
             } catch (error) {
-                console.warn(`Could not fetch initial history for ${symbol}`, error);
                 return { symbol, data: [] };
             }
         });
@@ -686,6 +687,8 @@ export const formatPriceFixed = (price: number | null) => {
     }
     return price.toFixed(2);
 }
+
+    
 
     
 
