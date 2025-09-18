@@ -126,8 +126,6 @@ export function Dashboard() {
   }, [toast]);
   
   const processPriceData = useCallback((data: BinanceTickerResponse) => {
-    if (!isClient) return;
-
     const currentTime = new Date().toLocaleTimeString('en-US', {
         hour12: false,
         hour: '2-digit',
@@ -172,7 +170,7 @@ export function Dashboard() {
         }
         return nextHistory;
     });
-  }, [isClient]);
+  }, []);
 
   // Effect for generating alerts based on price changes
   useEffect(() => {
@@ -222,14 +220,13 @@ export function Dashboard() {
 
   const fetchPrices = useCallback(async () => {
     try {
-        const baseUrl = '/api/binance';
         const symbolsToFetch = SYMBOLS_TO_WATCH.map(s => s.replace('.P', ''));
         let allData: BinanceTickerResponse = [];
 
         for (let i = 0; i < symbolsToFetch.length; i += PRICE_FETCH_BATCH_SIZE) {
             const batch = symbolsToFetch.slice(i, i + PRICE_FETCH_BATCH_SIZE);
             const symbolsParam = JSON.stringify(batch);
-            const response = await fetch(`${baseUrl}/fapi/v1/ticker/price?symbols=${symbolsParam}`);
+            const response = await fetch(`/api/binance/fapi/v1/ticker/price?symbols=${symbolsParam}`);
             if (!response.ok) {
                 throw new Error(`Failed to fetch prices for batch starting at index ${i}`);
             }
@@ -248,7 +245,6 @@ export function Dashboard() {
 }, [processPriceData, toast]);
 
 const fetchInitialHistory = useCallback(async () => {
-    const baseUrl = '/api/binance';
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
 
     for (let i = 0; i < SYMBOLS_TO_WATCH.length; i += HISTORY_FETCH_BATCH_SIZE) {
@@ -256,7 +252,7 @@ const fetchInitialHistory = useCallback(async () => {
         const historyPromises = batch.map(async (symbol) => {
             try {
                 const apiSymbol = symbol.replace('.P', '');
-                const response = await fetch(`${baseUrl}/fapi/v1/klines?symbol=${apiSymbol}&interval=1m&limit=60`);
+                const response = await fetch(`/api/binance/fapi/v1/klines?symbol=${apiSymbol}&interval=1m&limit=60`);
                 if (!response.ok) return { symbol, data: [] };
 
                 const data: BinanceKlinesResponse = await response.json();
@@ -693,3 +689,4 @@ export const formatPriceFixed = (price: number | null) => {
     
 
     
+
