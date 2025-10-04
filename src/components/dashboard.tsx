@@ -125,6 +125,7 @@ export function Dashboard() {
   }, [toast]);
   
   const processPriceData = useCallback((data: MiniTicker[]) => {
+    if (!isClient) return;
     const currentTime = new Date().toLocaleTimeString('en-US', {
         hour12: false,
         hour: '2-digit',
@@ -169,7 +170,7 @@ export function Dashboard() {
         }
         return nextHistory;
     });
-  }, []);
+  }, [isClient]);
 
   // Effect for generating alerts based on price changes
   useEffect(() => {
@@ -217,7 +218,7 @@ export function Dashboard() {
       }
   }, [prices, threshold, isClient]);
 
-const fetchInitialHistory = useCallback(async () => {
+  const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
 
     for (let i = 0; i < SYMBOLS_TO_WATCH.length; i += HISTORY_FETCH_BATCH_SIZE) {
@@ -247,7 +248,7 @@ const fetchInitialHistory = useCallback(async () => {
         }
         setPriceHistory(prev => ({...prev, ...initialHistory}));
     }
-}, []);
+  }, []);
 
   
   // This effect runs once on component mount to set isClient to true.
@@ -692,5 +693,7 @@ export const formatPriceFixed = (price: number | null) => {
     
 
 
+
+    
 
     
