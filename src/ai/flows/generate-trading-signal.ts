@@ -1,4 +1,3 @@
-
 'use server';
 
 /**
@@ -11,7 +10,7 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { calculateATR, calculateMACD, type OHLCV } from '@/lib/technical-analysis';
+import { calculateATR, calculateMACD, calculateSuperTrend, type OHLCV } from '@/lib/technical-analysis';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 
 
@@ -20,11 +19,14 @@ const MACD_FAST_PERIOD = 12;
 const MACD_SLOW_PERIOD = 26;
 const MACD_SIGNAL_PERIOD = 9;
 const ATR_PERIOD = 14;
+const SUPERTREND_PERIOD = 10;
+const SUPERTREND_MULTIPLIER = 3.0;
 
 
 const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
   timeframe: z.string().default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
+  strategy: z.enum(["MACD", "SUPERTREND"]).default("MACD").describe("The trading strategy to use."),
 });
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
 
@@ -41,7 +43,6 @@ const GenerateTradingSignalOutputSchema = z.object({
 export type GenerateTradingSignalOutput = z.infer<typeof GenerateTradingSignalOutputSchema>;
 
 function getBaseUrl() {
-    // This function runs on the server, so it should always use the absolute URL.
     return 'https://fapi.binance.com';
 }
 
@@ -54,19 +55,19 @@ async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | 
         const response = await fetch(url);
         
         if (response.status === 404) {
-            console.warn(`Symbol not found on Binance: ${symbol}`);
-            return null; // Symbol not found, return null immediately.
+            // console.warn(`Symbol not found on Binance: ${symbol}`);
+            return null;
         }
 
         if (!response.ok) {
-            console.warn(`API Error for ${symbol}: ${response.status} ${response.statusText}`);
+            // console.warn(`API Error for ${symbol}: ${response.status} ${response.statusText}`);
             return null;
         }
 
         try {
             const data = await response.json() as (string | number)[][];
             if (!Array.isArray(data)) {
-                 console.warn(`Unexpected data format for ${symbol}:`, data);
+                //  console.warn(`Unexpected data format for ${symbol}:`, data);
                 return null;
             }
             return data.map(d => ({
@@ -78,13 +79,11 @@ async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | 
                 volume: Number(d[5]),
             }));
         } catch (jsonError) {
-             console.warn(`Failed to parse JSON for ${symbol}:`, jsonError);
+            //  console.warn(`Failed to parse JSON for ${symbol}:`, jsonError);
              return null;
         }
 
     } catch (e: any) {
-        // Mute connection errors etc.
-        // console.error(`Error fetching data for ${symbol}: ${e.message}`);
         return null;
     }
 }
@@ -101,126 +100,143 @@ const generateTradingSignalFlow = ai.defineFlow(
     inputSchema: GenerateTradingSignalInputSchema,
     outputSchema: GenerateTradingSignalOutputSchema,
   },
-  async ({ symbol, timeframe }) => {
+  async ({ symbol, timeframe, strategy }) => {
     const ohlcv = await fetchOHLCV(symbol, timeframe);
 
-    if (!ohlcv || ohlcv.length < MACD_SLOW_PERIOD + MACD_SIGNAL_PERIOD) {
-        return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough historical data for MACD analysis." };
+    if (!ohlcv || ohlcv.length < 2) {
+        return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough historical data." };
     }
-
-    const closePrices = ohlcv.map(d => d.close);
-    const macdResults = calculateMACD(closePrices, MACD_FAST_PERIOD, MACD_SLOW_PERIOD, MACD_SIGNAL_PERIOD);
-    const atrResults = calculateATR(ohlcv, ATR_PERIOD);
-
-    // Get the latest two completed candles' data
+    
     const latestIndex = ohlcv.length - 2;
-    const previousIndex = ohlcv.length - 3;
+    const latestCandle = ohlcv[latestIndex];
 
-    if (latestIndex < 1 || macdResults.length <= latestIndex || atrResults.length <= latestIndex) {
-        return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data points for comparison." };
-    }
+    switch (strategy) {
+        case "SUPERTREND": {
+            if (ohlcv.length < SUPERTREND_PERIOD) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for SuperTrend." };
+            }
+            const superTrendResults = calculateSuperTrend(ohlcv, SUPERTREND_PERIOD, SUPERTREND_MULTIPLIER);
+            const latestSuperTrend = superTrendResults[latestIndex];
+            const prevSuperTrend = superTrendResults[latestIndex - 1];
 
-    const latest = {
-        close: closePrices[latestIndex],
-        macd: macdResults[latestIndex],
-        atr: atrResults[latestIndex],
-    };
+            if (!latestSuperTrend || !prevSuperTrend) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate SuperTrend." };
+            }
+            
+            const is_bullish_cross = latestSuperTrend.direction === 1 && prevSuperTrend.direction === -1;
+            const is_bearish_cross = latestSuperTrend.direction === -1 && prevSuperTrend.direction === 1;
 
-    const previous = {
-        macd: macdResults[previousIndex],
-    };
-
-    if (!latest.macd || !previous.macd || !latest.atr) {
-        return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate technical indicators." };
-    }
-    
-    // --- Bullish Signal Logic (MACD Crossover) ---
-    const is_bullish_cross = previous.macd.macdLine <= previous.macd.signalLine && latest.macd.macdLine > latest.macd.signalLine;
-    
-    if (is_bullish_cross) {
-        const entry_price = latest.close!;
-        const stop_loss = entry_price - (latest.atr * 2); // Stop-loss based on ATR
-        const risk = entry_price - stop_loss;
-        
-        if (risk <= 0) {
-             return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk calculation for LONG signal." };
+            if (is_bullish_cross) {
+                const entry_price = latestCandle.close;
+                const sl = latestSuperTrend.superTrend;
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: "Price crossed above SuperTrend."
+                };
+            }
+            if (is_bearish_cross) {
+                const entry_price = latestCandle.close;
+                const sl = latestSuperTrend.superTrend;
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: "Price crossed below SuperTrend."
+                };
+            }
+            break;
         }
 
-        const tp1 = entry_price + risk * 1.5;
-        const tp2 = entry_price + risk * 3.0;
+        case "MACD":
+        default: {
+            if (ohlcv.length < MACD_SLOW_PERIOD + MACD_SIGNAL_PERIOD) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for MACD." };
+            }
+            const closePrices = ohlcv.map(d => d.close);
+            const macdResults = calculateMACD(closePrices, MACD_FAST_PERIOD, MACD_SLOW_PERIOD, MACD_SIGNAL_PERIOD);
+            const atrResults = calculateATR(ohlcv, ATR_PERIOD);
 
-        return {
-            signalType: "LONG",
-            asset: symbol,
-            timeframe,
-            entry: entry_price,
-            tp1,
-            tp2,
-            sl: stop_loss,
-            reason: "Bullish MACD crossover detected."
-        };
-    }
+            const previousIndex = ohlcv.length - 3;
+            if (latestIndex < 1 || macdResults.length <= latestIndex || atrResults.length <= latestIndex) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data points." };
+            }
+            
+            const latest = { macd: macdResults[latestIndex], atr: atrResults[latestIndex] };
+            const previous = { macd: macdResults[previousIndex] };
 
-    // --- Bearish Signal Logic (MACD Crossover) ---
-    const is_bearish_cross = previous.macd.macdLine >= previous.macd.signalLine && latest.macd.macdLine < latest.macd.signalLine;
+            if (!latest.macd || !previous.macd || !latest.atr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate indicators." };
+            }
 
-    if (is_bearish_cross) {
-        const entry_price = latest.close!;
-        const stop_loss = entry_price + (latest.atr * 2); // Stop-loss based on ATR
-        const risk = stop_loss - entry_price;
+            const is_bullish_cross = previous.macd.macdLine <= previous.macd.signalLine && latest.macd.macdLine > latest.macd.signalLine;
+            if (is_bullish_cross) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latest.atr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: "Bullish MACD crossover."
+                };
+            }
 
-        if (risk <= 0) {
-            return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk calculation for SHORT signal." };
+            const is_bearish_cross = previous.macd.macdLine >= previous.macd.signalLine && latest.macd.macdLine < latest.macd.signalLine;
+            if (is_bearish_cross) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latest.atr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: "Bearish MACD crossover."
+                };
+            }
+            break;
         }
-
-        const tp1 = entry_price - risk * 1.5;
-        const tp2 = entry_price - risk * 3.0;
-
-        return {
-            signalType: "SHORT",
-            asset: symbol,
-            timeframe,
-            entry: entry_price,
-            tp1,
-            tp2,
-            sl: stop_loss,
-            reason: "Bearish MACD crossover detected."
-        };
     }
 
-    return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Trading conditions were not met for a signal." };
+    return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Trading conditions were not met." };
   }
 );
 
 
 // --- Flow to scan all symbols ---
+const AllSignalsInputSchema = z.object({
+    strategy: z.enum(["MACD", "SUPERTREND"]).default("MACD"),
+});
+export type AllSignalsInput = z.infer<typeof AllSignalsInputSchema>;
+
 const AllSignalsOutputSchema = z.object({
     signals: z.array(GenerateTradingSignalOutputSchema).describe('A list of all active trading signals found.')
 });
 export type AllSignalsOutput = z.infer<typeof AllSignalsOutputSchema>;
 
-export async function generateAllTradingSignals(): Promise<AllSignalsOutput> {
-  return generateAllTradingSignalsFlow();
+export async function generateAllTradingSignals(input: AllSignalsInput): Promise<AllSignalsOutput> {
+  return generateAllTradingSignalsFlow(input);
 }
 
 const generateAllTradingSignalsFlow = ai.defineFlow(
   {
     name: 'generateAllTradingSignalsFlow',
-    inputSchema: z.void(),
+    inputSchema: AllSignalsInputSchema,
     outputSchema: AllSignalsOutputSchema,
   },
-  async () => {
-    console.log(`Starting scan of ${SYMBOLS_TO_WATCH.length} symbols.`);
+  async ({ strategy }) => {
+    console.log(`Starting scan of ${SYMBOLS_TO_WATCH.length} symbols using ${strategy} strategy.`);
     const timeframe = '1h';
     
-    // Concurrently run the analysis on all symbols
     const analysisPromises = SYMBOLS_TO_WATCH.map(symbol => 
-      generateTradingSignalFlow({ symbol, timeframe })
+      generateTradingSignalFlow({ symbol, timeframe, strategy })
     );
 
     const results = await Promise.all(analysisPromises);
 
-    // Filter out symbols that didn't produce a signal
     const activeSignals = results.filter(result => result.signalType !== 'NO_SIGNAL');
     
     console.log(`Scan complete. Found ${activeSignals.length} active signals.`);

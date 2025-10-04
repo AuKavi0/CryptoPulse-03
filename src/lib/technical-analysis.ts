@@ -36,7 +36,7 @@ export type MACDResult = {
     histogram: number;
 };
 
-export function calculateMACD(data: number[], fastPeriod: number, slowPeriod: number, signalPeriod: number): MACDResult[] {
+export function calculateMACD(data: number[], fastPeriod: number, slowPeriod: number, signalPeriod: number): (MACDResult | null)[] {
     const fastEma = calculateEMA(data, fastPeriod);
     const slowEma = calculateEMA(data, slowPeriod);
 
@@ -48,30 +48,26 @@ export function calculateMACD(data: number[], fastPeriod: number, slowPeriod: nu
             macdLine.push(null);
         }
     }
-
-    const signalLine = calculateEMA(macdLine.filter(v => v !== null) as number[], signalPeriod);
     
-    const results: MACDResult[] = [];
+    const validMacdLines = macdLine.filter(v => v !== null) as number[];
+    const signalLine = calculateEMA(validMacdLines, signalPeriod);
+    
+    const results: (MACDResult | null)[] = Array(data.length).fill(null);
     let signalIndex = 0;
     for (let i = 0; i < data.length; i++) {
-        const macd = macdLine[i];
-        if (macd !== null) {
-            if(i >= slowPeriod -1 + signalPeriod -1) {
-                const signal = signalLine[signalIndex];
-                 if (signal !== null && signal !== undefined) {
-                    results.push({
-                        macdLine: macd,
-                        signalLine: signal,
-                        histogram: macd - signal,
-                    });
-                }
-                 signalIndex++;
-            }
+        if (macdLine[i] !== null && i >= (slowPeriod-1)) {
+             const signal = signalLine[signalIndex];
+             if (signal !== null && signal !== undefined) {
+                results[i] = {
+                    macdLine: macdLine[i]!,
+                    signalLine: signal,
+                    histogram: macdLine[i]! - signal,
+                };
+             }
+             signalIndex++;
         }
     }
-     // Pad beginning of results to match input data length
-    const padding = Array(data.length - results.length).fill({ macdLine: 0, signalLine: 0, histogram: 0 });
-    return [...padding, ...results];
+    return results;
 }
 
 
@@ -177,11 +173,11 @@ export type SuperTrendResult = {
     direction: number; // 1 for uptrend, -1 for downtrend
 };
 
-export function calculateSuperTrend(data: OHLCV[], atrPeriod: number, multiplier: number): SuperTrendResult[] {
-    const atr = calculateATR(data, atrPeriod);
-    const results: SuperTrendResult[] = [];
+export function calculateSuperTrend(data: OHLCV[], atrPeriod: number, multiplier: number): (SuperTrendResult | null)[] {
+    const atrResults = calculateATR(data, atrPeriod);
+    const results: (SuperTrendResult | null)[] = Array(data.length).fill(null);
 
-    if (data.length < atrPeriod) return [];
+    if (data.length < atrPeriod) return results;
 
     let finalUpperBand = 0;
     let finalLowerBand = 0;
@@ -193,36 +189,36 @@ export function calculateSuperTrend(data: OHLCV[], atrPeriod: number, multiplier
         const low = data[i].low;
         const close = data[i].close;
         const prevClose = data[i - 1].close;
-        const currentAtr = atr[i];
+        const currentAtr = atrResults[i];
 
         if (currentAtr === null) {
-            results.push({ superTrend: 0, direction: 0 });
             continue;
         }
 
         const basicUpperBand = (high + low) / 2 + multiplier * currentAtr;
         const basicLowerBand = (high + low) / 2 - multiplier * currentAtr;
         
-        if (i === atrPeriod) { // Initialization
+        if (i === atrPeriod) {
              finalUpperBand = basicUpperBand;
              finalLowerBand = basicLowerBand;
         } else {
-            finalUpperBand = (basicUpperBand < finalUpperBand || prevClose > finalUpperBand) ? basicUpperBand : finalUpperBand;
-            finalLowerBand = (basicLowerBand > finalLowerBand || prevClose < finalLowerBand) ? basicLowerBand : finalLowerBand;
+            const prevFinalUpperBand = results[i-1]?.direction === -1 ? results[i-1]?.superTrend : finalUpperBand;
+            const prevFinalLowerBand = results[i-1]?.direction === 1 ? results[i-1]?.superTrend : finalLowerBand;
+            finalUpperBand = (basicUpperBand < prevFinalUpperBand || prevClose > prevFinalUpperBand) ? basicUpperBand : prevFinalUpperBand;
+            finalLowerBand = (basicLowerBand > prevFinalLowerBand || prevClose < prevFinalLowerBand) ? basicLowerBand : prevFinalLowerBand;
         }
 
-
-        if (superTrend === finalUpperBand) {
+        const prevSuperTrend = superTrend;
+        
+        if (prevSuperTrend === finalUpperBand) {
             direction = close > finalUpperBand ? 1 : -1;
         } else {
              direction = close < finalLowerBand ? -1 : 1;
         }
         
         superTrend = direction === 1 ? finalLowerBand : finalUpperBand;
-
-        results.push({ superTrend, direction });
+        
+        results[i] = { superTrend, direction };
     }
-    // Pad results to match input data length
-    const padding = Array(data.length - results.length).fill({ superTrend: 0, direction: 0 });
-    return [...padding, ...results];
+    return results;
 }

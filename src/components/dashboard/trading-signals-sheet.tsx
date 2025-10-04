@@ -8,12 +8,15 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search, TrendingUp, Target, ShieldX } from 'lucide-react';
-import { type GenerateTradingSignalOutput } from '@/ai/flows/generate-trading-signal';
+import { type GenerateTradingSignalOutput, type AllSignalsInput } from '@/ai/flows/generate-trading-signal';
 import { getAllTradingSignals } from '@/app/actions';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { formatPriceFixed } from '../dashboard';
+
+type Strategy = AllSignalsInput['strategy'];
 
 type AllSignalsState = {
     loading: boolean;
@@ -24,11 +27,12 @@ type AllSignalsState = {
 export function TradingSignalsSheet() {
     const { toast } = useToast();
     const [allSignals, setAllSignals] = useState<AllSignalsState>({ loading: false, data: null, error: null });
+    const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("MACD");
 
     const handleScanAllSignals = async () => {
         setAllSignals({ loading: true, data: null, error: null });
         try {
-            const results = await getAllTradingSignals();
+            const results = await getAllTradingSignals({ strategy: selectedStrategy });
             setAllSignals({ loading: false, data: results, error: null });
         } catch (e: any) {
             console.error("Error generating trading signals:", e);
@@ -53,15 +57,27 @@ export function TradingSignalsSheet() {
                 <SheetHeader>
                     <SheetTitle>Trading Signal Generator</SheetTitle>
                     <SheetDescription>
-                        Scan all monitored symbols for potential bullish (LONG) or bearish (SHORT) signals based on technical indicators.
+                        Scan all monitored symbols for potential bullish (LONG) or bearish (SHORT) signals based on a selected technical strategy.
                     </SheetDescription>
                 </SheetHeader>
-                <div className="py-4">
-                    <Button onClick={handleScanAllSignals} disabled={allSignals.loading} className="w-full">
+                <div className="py-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className='sm:col-span-1'>
+                         <Label htmlFor="strategy-select">Strategy</Label>
+                         <Select value={selectedStrategy} onValueChange={(value) => setSelectedStrategy(value as Strategy)}>
+                            <SelectTrigger id="strategy-select" className="w-full">
+                                <SelectValue placeholder="Select a strategy" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="MACD">MACD Crossover</SelectItem>
+                                <SelectItem value="SUPERTREND">SuperTrend</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <Button onClick={handleScanAllSignals} disabled={allSignals.loading} className="w-full sm:col-span-2 self-end">
                         {allSignals.loading ? "Scanning for Signals..." : <><Search className="mr-2 h-4 w-4" /> Scan All Symbols</>}
                     </Button>
                 </div>
-                 <ScrollArea className="h-[calc(100vh-200px)]">
+                 <ScrollArea className="h-[calc(100vh-250px)]">
                     {allSignals.loading ? (
                          <div className="flex items-center justify-center py-10">
                              <p className="text-muted-foreground">Scanning market data for all symbols... This may take a minute.</p>
@@ -74,7 +90,7 @@ export function TradingSignalsSheet() {
                         allSignals.data.length > 0 ? (
                             <div className="space-y-4">
                             {allSignals.data.map((signal) => (
-                                <Card key={signal.asset} className={cn(
+                                <Card key={`${signal.asset}-${signal.signalType}`} className={cn(
                                     "w-full",
                                     signal.signalType === "LONG" && "bg-green-900/20 border-green-500",
                                     signal.signalType === "SHORT" && "bg-red-900/20 border-red-500",
@@ -128,7 +144,7 @@ export function TradingSignalsSheet() {
                         )
                     ) : (
                         <div className="text-center text-sm text-muted-foreground py-10 w-full border rounded-md">
-                            Click "Scan All Symbols" to search for trading signals.
+                            Select a strategy and click "Scan All Symbols" to search for trading signals.
                         </div>
                     )}
                 </ScrollArea>
