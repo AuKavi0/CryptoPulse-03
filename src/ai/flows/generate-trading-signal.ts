@@ -10,7 +10,7 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV } from '@/lib/technical-analysis';
+import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV, calculateEMA } from '@/lib/technical-analysis';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 
 
@@ -28,12 +28,14 @@ const PSAR_INCREMENT = 0.02;
 const PSAR_MAX = 0.2;
 const CE_PERIOD = 22;
 const CE_MULTIPLIER = 3.0;
+const EMA_FAST_PERIOD = 50;
+const EMA_SLOW_PERIOD = 200;
 
 
 const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
   timeframe: z.string().default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
-  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT"]).default("MACD").describe("The trading strategy to use."),
+  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS"]).default("MACD").describe("The trading strategy to use."),
 });
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
 
@@ -120,6 +122,51 @@ const generateTradingSignalFlow = ai.defineFlow(
     const latestAtr = atrResults[latestIndex];
 
     switch (strategy) {
+        case "2_EMA_CROSS": {
+            const closePrices = ohlcv.map(d => d.close);
+            if (closePrices.length < EMA_SLOW_PERIOD) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for EMA Cross." };
+            }
+            const fastEma = calculateEMA(closePrices, EMA_FAST_PERIOD);
+            const slowEma = calculateEMA(closePrices, EMA_SLOW_PERIOD);
+
+            const latestFast = fastEma[latestIndex];
+            const prevFast = fastEma[latestIndex - 1];
+            const latestSlow = slowEma[latestIndex];
+            const prevSlow = slowEma[latestIndex - 1];
+
+            if (!latestFast || !prevFast || !latestSlow || !prevSlow || !latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate EMAs." };
+            }
+            
+            const is_bullish_cross = prevFast <= prevSlow && latestFast > latestSlow;
+            if (is_bullish_cross) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: `Bullish ${EMA_FAST_PERIOD}/${EMA_SLOW_PERIOD} EMA crossover.`
+                };
+            }
+
+            const is_bearish_cross = prevFast >= prevSlow && latestFast < latestSlow;
+            if (is_bearish_cross) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: `Bearish ${EMA_FAST_PERIOD}/${EMA_SLOW_PERIOD} EMA crossover.`
+                };
+            }
+            break;
+        }
+
         case "CHANDELIER_EXIT": {
             const chandelierResults = calculateChandelierExit(ohlcv, CE_PERIOD, CE_MULTIPLIER);
             const latestChandelier = chandelierResults[latestIndex];
@@ -363,7 +410,7 @@ const generateTradingSignalFlow = ai.defineFlow(
 
 // --- Flow to scan all symbols ---
 const AllSignalsInputSchema = z.object({
-    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT"]).default("MACD"),
+    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS"]).default("MACD"),
 });
 export type AllSignalsInput = z.infer<typeof AllSignalsInputSchema>;
 

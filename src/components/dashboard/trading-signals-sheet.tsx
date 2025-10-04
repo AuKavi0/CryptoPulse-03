@@ -31,6 +31,7 @@ const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
     { value: "ROC", label: "Rate of Change", description: "A momentum-based technical indicator that measures the percentage change in price between the current price and the price a certain number of periods ago." },
     { value: "PSAR", label: "Parabolic SAR", description: "A trend-following indicator used to determine trend direction and potential reversals in price." },
     { value: "CHANDELIER_EXIT", label: "Chandelier Exit", description: "A volatility-based indicator that sets a trailing stop-loss based on the Average True Range (ATR)." },
+    { value: "2_EMA_CROSS", label: "2 EMA Cross", description: "A classic trend-following strategy based on the crossover of two Exponential Moving Averages (50 and 200)." },
 ];
 
 export function TradingSignalsSheet() {
