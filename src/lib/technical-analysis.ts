@@ -22,10 +22,58 @@ export function calculateEMA(data: number[], period: number): (number | null)[] 
     emaArray[period - 1] = sum / period;
 
     for (let i = period; i < data.length; i++) {
-        emaArray[i] = (data[i] * k) + (emaArray[i - 1]! * (1 - k));
+        const prevEma = emaArray[i - 1];
+        if (prevEma !== null) {
+            emaArray[i] = (data[i] * k) + (prevEma * (1 - k));
+        }
     }
     return emaArray;
 }
+
+export type MACDResult = {
+    macdLine: number;
+    signalLine: number;
+    histogram: number;
+};
+
+export function calculateMACD(data: number[], fastPeriod: number, slowPeriod: number, signalPeriod: number): MACDResult[] {
+    const fastEma = calculateEMA(data, fastPeriod);
+    const slowEma = calculateEMA(data, slowPeriod);
+
+    const macdLine: (number | null)[] = [];
+    for (let i = 0; i < data.length; i++) {
+        if (fastEma[i] !== null && slowEma[i] !== null) {
+            macdLine.push(fastEma[i]! - slowEma[i]!);
+        } else {
+            macdLine.push(null);
+        }
+    }
+
+    const signalLine = calculateEMA(macdLine.filter(v => v !== null) as number[], signalPeriod);
+    
+    const results: MACDResult[] = [];
+    let signalIndex = 0;
+    for (let i = 0; i < data.length; i++) {
+        const macd = macdLine[i];
+        if (macd !== null) {
+            if(i >= slowPeriod -1 + signalPeriod -1) {
+                const signal = signalLine[signalIndex];
+                 if (signal !== null && signal !== undefined) {
+                    results.push({
+                        macdLine: macd,
+                        signalLine: signal,
+                        histogram: macd - signal,
+                    });
+                }
+                 signalIndex++;
+            }
+        }
+    }
+     // Pad beginning of results to match input data length
+    const padding = Array(data.length - results.length).fill({ macdLine: 0, signalLine: 0, histogram: 0 });
+    return [...padding, ...results];
+}
+
 
 export function calculateRSI(data: number[], period: number): (number | null)[] {
     if (data.length < period + 1) return Array(data.length).fill(null);
@@ -98,7 +146,10 @@ export function calculateATR(data: OHLCV[], period: number): (number | null)[] {
 
     // Subsequent ATRs
     for (let i = period; i < data.length; i++) {
-        atrArray[i] = (atrArray[i - 1]! * (period - 1) + trArray[i]) / period;
+        const prevAtr = atrArray[i-1];
+        if (prevAtr !== null) {
+            atrArray[i] = (prevAtr * (period - 1) + trArray[i]) / period;
+        }
     }
     
     return atrArray;

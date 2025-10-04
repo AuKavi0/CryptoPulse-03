@@ -11,17 +11,16 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { calculateATR, calculateAverageVolume, calculateRSI, calculateSuperTrend, type OHLCV } from '@/lib/technical-analysis';
+import { calculateATR, calculateMACD, type OHLCV } from '@/lib/technical-analysis';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 
 
 // --- Configuration ---
-const ATR_PERIOD = 10;
-const ATR_MULTIPLIER = 3.0; // Standard for SuperTrend
-const RSI_PERIOD = 14;
-const RSI_OVERBOUGHT = 70;
-const RSI_OVERSOLD = 30;
-const VOLUME_PERIOD = 20;
+const MACD_FAST_PERIOD = 12;
+const MACD_SLOW_PERIOD = 26;
+const MACD_SIGNAL_PERIOD = 9;
+const ATR_PERIOD = 14;
+
 
 const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
@@ -34,7 +33,7 @@ const GenerateTradingSignalOutputSchema = z.object({
   asset: z.string().describe("The asset for which the signal was generated."),
   timeframe: z.string().describe("The timeframe used for analysis."),
   entry: z.number().nullable().describe("The suggested entry price."),
-tp1: z.number().nullable().describe("The first take-profit target."),
+  tp1: z.number().nullable().describe("The first take-profit target."),
   tp2: z.number().nullable().describe("The second take-profit target."),
   sl: z.number().nullable().describe("The suggested stop-loss price."),
   reason: z.string().describe("A brief explanation of why the signal was or was not generated.")
@@ -105,56 +104,44 @@ const generateTradingSignalFlow = ai.defineFlow(
   async ({ symbol, timeframe }) => {
     const ohlcv = await fetchOHLCV(symbol, timeframe);
 
-    if (!ohlcv || ohlcv.length < ATR_PERIOD + 2) {
-        return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough historical data to perform analysis." };
+    if (!ohlcv || ohlcv.length < MACD_SLOW_PERIOD + MACD_SIGNAL_PERIOD) {
+        return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough historical data for MACD analysis." };
     }
 
     const closePrices = ohlcv.map(d => d.close);
-    const volumes = ohlcv.map(d => d.volume);
+    const macdResults = calculateMACD(closePrices, MACD_FAST_PERIOD, MACD_SLOW_PERIOD, MACD_SIGNAL_PERIOD);
+    const atrResults = calculateATR(ohlcv, ATR_PERIOD);
 
-    const superTrendResults = calculateSuperTrend(ohlcv, ATR_PERIOD, ATR_MULTIPLIER);
-    const rsis = calculateRSI(closePrices, RSI_PERIOD);
-    const avgVolumes = calculateAverageVolume(volumes, VOLUME_PERIOD);
-    
-    // Get the latest two completed candles
+    // Get the latest two completed candles' data
     const latestIndex = ohlcv.length - 2;
     const previousIndex = ohlcv.length - 3;
-    
-    if (latestIndex < 1 || previousIndex < 0 || superTrendResults.length <= latestIndex) {
+
+    if (latestIndex < 1 || macdResults.length <= latestIndex || atrResults.length <= latestIndex) {
         return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data points for comparison." };
     }
 
     const latest = {
         close: closePrices[latestIndex],
-        superTrend: superTrendResults[latestIndex]?.superTrend,
-        direction: superTrendResults[latestIndex]?.direction,
-        rsi: rsis[latestIndex],
-        volume: volumes[latestIndex],
-        avg_volume: avgVolumes[latestIndex],
+        macd: macdResults[latestIndex],
+        atr: atrResults[latestIndex],
     };
 
     const previous = {
-        close: closePrices[previousIndex],
-        superTrend: superTrendResults[previousIndex]?.superTrend,
-        direction: superTrendResults[previousIndex]?.direction,
+        macd: macdResults[previousIndex],
     };
-    
-    if (latest.superTrend === undefined || previous.superTrend === undefined) {
-         return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate SuperTrend." };
+
+    if (!latest.macd || !previous.macd || !latest.atr) {
+        return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate technical indicators." };
     }
-
-    const is_volume_ok = latest.volume && latest.avg_volume && latest.volume > latest.avg_volume;
-
-    // --- Bullish Signal Logic (SuperTrend) ---
-    const is_bullish_cross = previous.direction === -1 && latest.direction === 1;
-    const is_bullish_rsi = latest.rsi !== null && latest.rsi > 50 && latest.rsi < RSI_OVERBOUGHT;
     
-    if (is_bullish_cross && is_bullish_rsi && is_volume_ok) {
+    // --- Bullish Signal Logic (MACD Crossover) ---
+    const is_bullish_cross = previous.macd.macdLine <= previous.macd.signalLine && latest.macd.macdLine > latest.macd.signalLine;
+    
+    if (is_bullish_cross) {
         const entry_price = latest.close!;
-        const stop_loss = latest.superTrend; // SuperTrend line acts as a dynamic stop-loss
+        const stop_loss = entry_price - (latest.atr * 2); // Stop-loss based on ATR
         const risk = entry_price - stop_loss;
         
-        // Ensure risk is positive to avoid invalid targets
         if (risk <= 0) {
              return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk calculation for LONG signal." };
         }
@@ -170,20 +157,18 @@ const generateTradingSignalFlow = ai.defineFlow(
             tp1,
             tp2,
             sl: stop_loss,
-            reason: "Bullish SuperTrend crossover confirmed with strong RSI and high volume."
+            reason: "Bullish MACD crossover detected."
         };
     }
 
-    // --- Bearish Signal Logic (SuperTrend) ---
-    const is_bearish_cross = previous.direction === 1 && latest.direction === -1;
-    const is_bearish_rsi = latest.rsi !== null && latest.rsi < 50 && latest.rsi > RSI_OVERSOLD;
+    // --- Bearish Signal Logic (MACD Crossover) ---
+    const is_bearish_cross = previous.macd.macdLine >= previous.macd.signalLine && latest.macd.macdLine < latest.macd.signalLine;
 
-    if (is_bearish_cross && is_bearish_rsi && is_volume_ok) {
+    if (is_bearish_cross) {
         const entry_price = latest.close!;
-        const stop_loss = latest.superTrend; // SuperTrend line acts as a dynamic stop-loss
+        const stop_loss = entry_price + (latest.atr * 2); // Stop-loss based on ATR
         const risk = stop_loss - entry_price;
 
-        // Ensure risk is positive
         if (risk <= 0) {
             return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk calculation for SHORT signal." };
         }
@@ -199,7 +184,7 @@ const generateTradingSignalFlow = ai.defineFlow(
             tp1,
             tp2,
             sl: stop_loss,
-            reason: "Bearish SuperTrend crossover confirmed with weak RSI and high volume."
+            reason: "Bearish MACD crossover detected."
         };
     }
 
