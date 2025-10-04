@@ -37,6 +37,7 @@ const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
     { value: "DMI (ADX)", label: "DMI (ADX)", description: "Directional Movement Index. Identifies trend strength and direction."},
     { value: "Awesome Oscillator", label: "Awesome Oscillator", description: "A momentum indicator reflecting the difference between two moving averages."},
     { value: "VWAP", label: "VWAP Crossover", description: "Volume-Weighted Average Price. Signals based on price crossing this benchmark."},
+    { value: "Ichimoku", label: "Ichimoku (Tenkan/Kijun Cross)", description: "A comprehensive indicator identifying trend, support, and resistance. Signal on Tenkan/Kijun cross." },
 ];
 
 export function TradingSignalsSheet() {

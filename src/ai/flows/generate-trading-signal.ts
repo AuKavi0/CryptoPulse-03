@@ -41,12 +41,14 @@ const DMI_LEN = 14;
 const DMI_ADX_SMOOTHING = 14;
 const AO_FAST_PERIOD = 5;
 const AO_SLOW_PERIOD = 34;
+const ICHIMOKU_TENKAN = 9;
+const ICHIMOKU_KIJUN = 26;
 
 
 const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
   timeframe: z.string().default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
-  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP"]).default("MACD").describe("The trading strategy to use."),
+  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku"]).default("MACD").describe("The trading strategy to use."),
 });
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
 
@@ -133,6 +135,50 @@ const generateTradingSignalFlow = ai.defineFlow(
     const latestAtr = atrResults[latestIndex];
 
     switch (strategy) {
+        case "Ichimoku": {
+            const closePrices = ohlcv.map(d => d.close);
+            if (closePrices.length < ICHIMOKU_KIJUN) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Ichimoku." };
+            }
+            const tenkan = calculateEMA(closePrices, ICHIMOKU_TENKAN);
+            const kijun = calculateEMA(closePrices, ICHIMOKU_KIJUN);
+
+            const latestTenkan = tenkan[latestIndex];
+            const prevTenkan = tenkan[latestIndex - 1];
+            const latestKijun = kijun[latestIndex];
+            const prevKijun = kijun[latestIndex - 1];
+
+            if (!latestTenkan || !prevTenkan || !latestKijun || !prevKijun || !latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Ichimoku lines." };
+            }
+            
+            const is_bullish_cross = prevTenkan <= prevKijun && latestTenkan > latestKijun;
+            if (is_bullish_cross) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: "Bullish Ichimoku (Tenkan/Kijun) crossover."
+                };
+            }
+
+            const is_bearish_cross = prevTenkan >= prevKijun && latestTenkan < latestKijun;
+            if (is_bearish_cross) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: "Bearish Ichimoku (Tenkan/Kijun) crossover."
+                };
+            }
+            break;
+        }
         case "VWAP": {
             const vwapResults = calculateVWAP(ohlcv);
             const latestVwap = vwapResults[latestIndex];
@@ -637,7 +683,7 @@ const generateTradingSignalFlow = ai.defineFlow(
 
 // --- Flow to scan all symbols ---
 const AllSignalsInputSchema = z.object({
-    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP"]).default("MACD"),
+    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku"]).default("MACD"),
 });
 export type AllSignalsInput = z.infer<typeof AllSignalsInputSchema>;
 
