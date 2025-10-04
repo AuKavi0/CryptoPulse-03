@@ -32,6 +32,8 @@ const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
     { value: "CHANDELIER_EXIT", label: "Chandelier Exit", description: "A volatility-based indicator that sets a trailing stop-loss based on the Average True Range (ATR)." },
     { value: "2_EMA_CROSS", label: "2 EMA Cross", description: "A classic trend-following strategy based on the crossover of two Exponential Moving Averages (50 and 200)." },
     { value: "TSI", label: "True Strength Index", description: "A momentum oscillator good for identifying trends and overbought/oversold conditions." },
+    { value: "Stochastic", label: "Stochastic", description: "A momentum indicator comparing a particular closing price of a security to a range of its prices over a certain period of time." },
+    { value: "SSL Channel", label: "SSL Channel", description: "A baseline indicator that uses moving averages of highs and lows to determine trend." },
 ];
 
 export function TradingSignalsSheet() {

@@ -10,7 +10,7 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV, calculateEMA, calculateTSI } from '@/lib/technical-analysis';
+import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV, calculateEMA, calculateTSI, calculateStochastic, calculateSSLChannel } from '@/lib/technical-analysis';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 
 
@@ -33,12 +33,16 @@ const EMA_SLOW_PERIOD = 200;
 const TSI_LONG_PERIOD = 25;
 const TSI_SHORT_PERIOD = 13;
 const TSI_SIGNAL_PERIOD = 13;
+const STOCH_PERIOD = 14;
+const STOCH_SMOOTH_K = 3;
+const STOCH_SMOOTH_D = 3;
+const SSL_PERIOD = 10;
 
 
 const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
   timeframe: z.string().default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
-  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI"]).default("MACD").describe("The trading strategy to use."),
+  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel"]).default("MACD").describe("The trading strategy to use."),
 });
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
 
@@ -125,6 +129,78 @@ const generateTradingSignalFlow = ai.defineFlow(
     const latestAtr = atrResults[latestIndex];
 
     switch (strategy) {
+        case "SSL Channel": {
+            if (ohlcv.length < SSL_PERIOD) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for SSL Channel." };
+            }
+            const sslResults = calculateSSLChannel(ohlcv, SSL_PERIOD);
+            const latestSsl = sslResults[latestIndex];
+            const prevSsl = sslResults[latestIndex - 1];
+
+            if (!latestSsl || !prevSsl || !latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate SSL Channel." };
+            }
+
+            if (latestSsl.sslUp > latestSsl.sslDown && prevSsl.sslUp <= prevSsl.sslDown) { // Bullish crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: `SSL Channel bullish crossover.`
+                };
+            }
+            if (latestSsl.sslUp < latestSsl.sslDown && prevSsl.sslUp >= prevSsl.sslDown) { // Bearish crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: `SSL Channel bearish crossover.`
+                };
+            }
+            break;
+        }
+        case "Stochastic": {
+            if (ohlcv.length < STOCH_PERIOD) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Stochastic." };
+            }
+            const stochResults = calculateStochastic(ohlcv, STOCH_PERIOD, STOCH_SMOOTH_K, STOCH_SMOOTH_D);
+            const latestStoch = stochResults[latestIndex];
+            const prevStoch = stochResults[latestIndex - 1];
+
+            if (!latestStoch || !prevStoch || !latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Stochastic." };
+            }
+            
+            if (latestStoch.k > latestStoch.d && prevStoch.k <= prevStoch.d) { // Bullish crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: `Stochastic %K crossed above %D.`
+                };
+            }
+            if (latestStoch.k < latestStoch.d && prevStoch.k >= prevStoch.d) { // Bearish crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: `Stochastic %K crossed below %D.`
+                };
+            }
+            break;
+        }
         case "TSI": {
             const closePrices = ohlcv.map(d => d.close);
             if (closePrices.length < TSI_LONG_PERIOD) {
@@ -451,7 +527,7 @@ const generateTradingSignalFlow = ai.defineFlow(
 
 // --- Flow to scan all symbols ---
 const AllSignalsInputSchema = z.object({
-    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI"]).default("MACD"),
+    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel"]).default("MACD"),
 });
 export type AllSignalsInput = z.infer<typeof AllSignalsInputSchema>;
 

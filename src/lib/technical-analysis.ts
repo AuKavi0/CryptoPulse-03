@@ -388,16 +388,81 @@ export function calculateTSI(data: number[], long: number, short: number, signal
         }
     }
 
-    const results: (TSIResult | null)[] = [];
-    for(let i = 0; i < data.length; i++) {
+    return data.map((_, i) => {
         const currentTsi = tsiLine[i];
         const currentSignal = alignedSignalLine[i];
-        if (currentTsi !== null && currentSignal !== null) {
-            results.push({ tsi: currentTsi, signal: currentSignal });
+        if (currentTsi !== null && currentSignal !== null && currentTsi !== undefined && currentSignal !== undefined) {
+            return { tsi: currentTsi, signal: currentSignal };
+        }
+        return null;
+    });
+}
+
+export type StochasticResult = {
+    k: number;
+    d: number;
+};
+
+export function calculateStochastic(data: OHLCV[], period: number, smoothK: number, smoothD: number): (StochasticResult | null)[] {
+    if (data.length < period) return Array(data.length).fill(null);
+    
+    const stochK: (number | null)[] = [];
+    for (let i = period - 1; i < data.length; i++) {
+        const slice = data.slice(i - period + 1, i + 1);
+        const highestHigh = Math.max(...slice.map(d => d.high));
+        const lowestLow = Math.min(...slice.map(d => d.low));
+        const currentClose = data[i].close;
+        if (highestHigh === lowestLow) {
+            stochK.push(i > 0 ? stochK[i-1] : 50);
+        } else {
+            stochK.push(100 * ((currentClose - lowestLow) / (highestHigh - lowestLow)));
+        }
+    }
+
+    const kLine = calculateEMA(stochK, smoothK);
+    const dLine = calculateEMA(kLine, smoothD);
+
+    const results: (StochasticResult | null)[] = [];
+    for (let i = 0; i < data.length; i++) {
+        const k = kLine[i - (period - 1)];
+        const d = dLine[i - (period - 1)];
+        if (k !== null && d !== null && k !== undefined && d !== undefined) {
+            results.push({ k, d });
         } else {
             results.push(null);
         }
     }
+    
+    return results;
+}
 
+export type SSLChannelResult = {
+    sslUp: number;
+    sslDown: number;
+};
+
+export function calculateSSLChannel(data: OHLCV[], period: number): (SSLChannelResult | null)[] {
+    const smaHigh = calculateEMA(data.map(d => d.high), period);
+    const smaLow = calculateEMA(data.map(d => d.low), period);
+    
+    let hlv = 0;
+    const results: (SSLChannelResult | null)[] = [];
+
+    for (let i = 0; i < data.length; i++) {
+        if (smaHigh[i] === null || smaLow[i] === null) {
+            results.push(null);
+            continue;
+        }
+
+        if (data[i].close > smaHigh[i]!) {
+            hlv = 1;
+        } else if (data[i].close < smaLow[i]!) {
+            hlv = -1;
+        }
+
+        const sslDown = hlv < 0 ? smaHigh[i]! : smaLow[i]!;
+        const sslUp = hlv < 0 ? smaLow[i]! : smaHigh[i]!;
+        results.push({ sslUp, sslDown });
+    }
     return results;
 }
