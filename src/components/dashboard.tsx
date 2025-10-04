@@ -26,7 +26,6 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './
 import { Input } from './ui/input';
 
 const MAX_HISTORY_POINTS = 720; // Approx 1 hour of data at 5s intervals
-const PRICE_FETCH_BATCH_SIZE = 20;
 const HISTORY_FETCH_BATCH_SIZE = 20;
 
 export type PriceData = {
@@ -44,12 +43,12 @@ export type Alert = {
   time: string;
 };
 
-type BinanceTickerResponse = {
-    symbol: string;
-    price: string;
-}[];
-
 type BinanceKlinesResponse = (string | number)[][];
+
+type MiniTicker = {
+    s: string; // symbol
+    c: string; // close price
+};
 
 function DashboardSkeleton() {
     return (
@@ -125,7 +124,7 @@ export function Dashboard() {
     }
   }, [toast]);
   
-  const processPriceData = useCallback((data: BinanceTickerResponse) => {
+  const processPriceData = useCallback((data: MiniTicker[]) => {
     const currentTime = new Date().toLocaleTimeString('en-US', {
         hour12: false,
         hour: '2-digit',
@@ -136,9 +135,9 @@ export function Dashboard() {
     setPrices(prevPrices => {
         const nextPrices = { ...prevPrices };
         for (const ticker of data) {
-            const symbol = ticker.symbol + '.P';
+            const symbol = ticker.s + '.P';
             if (SYMBOLS_TO_WATCH.includes(symbol)) {
-                const newPrice = parseFloat(ticker.price);
+                const newPrice = parseFloat(ticker.c);
                 const oldPriceData = prevPrices[symbol];
                 const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
 
@@ -156,9 +155,9 @@ export function Dashboard() {
     setPriceHistory(prevHistory => {
         const nextHistory = { ...prevHistory };
         for (const ticker of data) {
-            const symbol = ticker.symbol + '.P';
+            const symbol = ticker.s + '.P';
             if (SYMBOLS_TO_WATCH.includes(symbol)) {
-                const newPrice = parseFloat(ticker.price);
+                const newPrice = parseFloat(ticker.c);
                 if (!nextHistory[symbol]) {
                     nextHistory[symbol] = [];
                 }
@@ -217,32 +216,6 @@ export function Dashboard() {
           });
       }
   }, [prices, threshold, isClient]);
-
-  const fetchPrices = useCallback(async () => {
-    try {
-        const symbolsToFetch = SYMBOLS_TO_WATCH.map(s => s.replace('.P', ''));
-        let allData: BinanceTickerResponse = [];
-
-        for (let i = 0; i < symbolsToFetch.length; i += PRICE_FETCH_BATCH_SIZE) {
-            const batch = symbolsToFetch.slice(i, i + PRICE_FETCH_BATCH_SIZE);
-            const symbolsParam = JSON.stringify(batch);
-            const response = await fetch(`/api/binance/fapi/v1/ticker/price?symbols=${symbolsParam}`);
-            if (!response.ok) {
-                throw new Error(`Failed to fetch prices for batch starting at index ${i}`);
-            }
-            const data: BinanceTickerResponse = await response.json();
-            allData = allData.concat(data);
-        }
-        processPriceData(allData);
-    } catch (error) {
-        console.error(error);
-        toast({
-            title: "Error Fetching Prices",
-            description: "Could not fetch data from Binance API.",
-            variant: "destructive",
-        });
-    }
-}, [processPriceData, toast]);
 
 const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -322,14 +295,42 @@ const fetchInitialHistory = useCallback(async () => {
     }
   }, [alerts, isClient]);
 
-  // Price fetching interval
+  // Price fetching via WebSocket
   useEffect(() => {
-    if (isClient) {
-        fetchPrices(); // Fetch prices immediately on client mount
-        const interval = setInterval(fetchPrices, 5000);
-        return () => clearInterval(interval);
-    }
-  }, [isClient, fetchPrices]);
+    if (!isClient) return;
+
+    const ws = new WebSocket('wss://fapi.binance.com/ws/!miniTicker@arr');
+
+    ws.onopen = () => {
+        console.log('WebSocket connection established');
+    };
+
+    ws.onmessage = (event) => {
+        try {
+            const data: MiniTicker[] = JSON.parse(event.data);
+            processPriceData(data);
+        } catch (error) {
+            console.error('Error processing WebSocket message:', error);
+        }
+    };
+
+    ws.onerror = (error) => {
+        console.error('WebSocket error:', error);
+        toast({
+            title: "WebSocket Error",
+            description: "Connection to live price feed failed. Please refresh the page.",
+            variant: "destructive",
+        });
+    };
+
+    ws.onclose = () => {
+        console.log('WebSocket connection closed');
+    };
+
+    return () => {
+        ws.close();
+    };
+}, [isClient, processPriceData, toast]);
 
   const handleAlertClick = (symbol: string) => {
     setSelectedChartSymbol(symbol);
@@ -690,3 +691,6 @@ export const formatPriceFixed = (price: number | null) => {
 
     
 
+
+
+    
