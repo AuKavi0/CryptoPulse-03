@@ -50,13 +50,13 @@ export function calculateMACD(data: number[], fastPeriod: number, slowPeriod: nu
     }
     
     const validMacdLines = macdLine.filter(v => v !== null) as number[];
-    const signalLine = calculateEMA(validMacdLines, signalPeriod);
+    const signalEma = calculateEMA(validMacdLines, signalPeriod);
     
     const results: (MACDResult | null)[] = Array(data.length).fill(null);
     let signalIndex = 0;
     for (let i = 0; i < data.length; i++) {
         if (macdLine[i] !== null && i >= (slowPeriod-1)) {
-             const signal = signalLine[signalIndex];
+             const signal = signalEma[signalIndex];
              if (signal !== null && signal !== undefined) {
                 results[i] = {
                     macdLine: macdLine[i]!,
@@ -348,4 +348,66 @@ export function calculateChandelierExit(data: OHLCV[], period: number, multiplie
     }
 
     return results;
+}
+
+export type TSIResult = {
+    tsi: number;
+    signal: number;
+};
+
+export function calculateTSI(data: number[], long: number, short: number, signal: number): (TSIResult | null)[] {
+    if (data.length < long) return Array(data.length).fill(null);
+
+    const pc = data.map((d, i) => i > 0 ? d - data[i-1] : 0);
+    const absPc = pc.map(p => Math.abs(p));
+
+    const doubleSmooth = (src: number[], l: number, s: number) => {
+        const firstEma = calculateEMA(src, l);
+        const secondEma = calculateEMA(firstEma.map(v => v === null ? 0 : v), s); // Handle nulls for second EMA
+        return secondEma;
+    }
+    
+    const doubleSmoothedPc = doubleSmooth(pc, long, short);
+    const doubleSmoothedAbsPc = doubleSmooth(absPc, long, short);
+    
+    const tsi = doubleSmoothedPc.map((val, i) => {
+        const absVal = doubleSmoothedAbsPc[i];
+        if (val === null || absVal === null || absVal === 0) return null;
+        return 100 * (val / absVal);
+    });
+
+    const validTsi = tsi.filter(v => v !== null) as number[];
+    const signalLine = calculateEMA(validTsi, signal);
+
+    const results: (TSIResult | null)[] = [];
+    let signalIndex = 0;
+    for(let i = 0; i < data.length; i++) {
+        const currentTsi = tsi[i];
+        if (currentTsi !== null) {
+            const currentSignal = signalLine[signalIndex];
+             if (currentSignal !== null && currentSignal !== undefined) {
+                results.push({ tsi: currentTsi, signal: currentSignal });
+            } else {
+                results.push(null);
+            }
+            signalIndex++;
+        } else {
+            results.push(null);
+        }
+    }
+
+    // Align results with original data length
+    const alignedResults: (TSIResult | null)[] = Array(data.length).fill(null);
+    let resultIndex = 0;
+    for(let i=0; i < data.length; i++) {
+        if(tsi[i] !== null) {
+            if(results[resultIndex] !== null) {
+                alignedResults[i] = results[resultIndex];
+            }
+            resultIndex++;
+        }
+    }
+
+
+    return alignedResults;
 }
