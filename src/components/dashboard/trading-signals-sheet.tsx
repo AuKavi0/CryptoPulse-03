@@ -15,6 +15,7 @@ import { getAllTradingSignals } from '@/app/actions';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { formatPriceFixed } from '../dashboard';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 type Strategy = AllSignalsInput['strategy'];
 
@@ -62,6 +63,8 @@ export function TradingSignalsSheet() {
             });
         }
     };
+    
+    const selectedStrategyDescription = STRATEGIES.find(s => s.value === selectedStrategy)?.description;
 
     return (
         <Sheet>
@@ -78,25 +81,39 @@ export function TradingSignalsSheet() {
                         Scan all monitored symbols for potential bullish (LONG) or bearish (SHORT) signals based on a selected technical strategy.
                     </SheetDescription>
                 </SheetHeader>
-                <div className="py-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className='sm:col-span-1'>
-                         <Label htmlFor="strategy-select">Strategy</Label>
-                         <Select value={selectedStrategy} onValueChange={(value) => setSelectedStrategy(value as Strategy)}>
-                            <SelectTrigger id="strategy-select" className="w-full">
-                                <SelectValue placeholder="Select a strategy" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {STRATEGIES.map(strat => (
-                                     <SelectItem key={strat.value} value={strat.value}>{strat.label}</SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                <div className="py-4 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div className='sm:col-span-1'>
+                             <Label htmlFor="strategy-select">Strategy</Label>
+                             <Select value={selectedStrategy} onValueChange={(value) => setSelectedStrategy(value as Strategy)}>
+                                <SelectTrigger id="strategy-select" className="w-full">
+                                    <SelectValue placeholder="Select a strategy" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <TooltipProvider>
+                                        {STRATEGIES.map(strat => (
+                                             <Tooltip key={strat.value} delayDuration={300}>
+                                                <TooltipTrigger asChild>
+                                                     <SelectItem value={strat.value}>{strat.label}</SelectItem>
+                                                </TooltipTrigger>
+                                                <TooltipContent side="right" align="start" className="max-w-xs">
+                                                    <p>{strat.description}</p>
+                                                </TooltipContent>
+                                             </Tooltip>
+                                        ))}
+                                    </TooltipProvider>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <Button onClick={handleScanAllSignals} disabled={allSignals.loading} className="w-full sm:col-span-2 self-end">
+                            {allSignals.loading ? "Scanning for Signals..." : <><Search className="mr-2 h-4 w-4" /> Scan All Symbols</>}
+                        </Button>
                     </div>
-                    <Button onClick={handleScanAllSignals} disabled={allSignals.loading} className="w-full sm:col-span-2 self-end">
-                        {allSignals.loading ? "Scanning for Signals..." : <><Search className="mr-2 h-4 w-4" /> Scan All Symbols</>}
-                    </Button>
+                     {selectedStrategyDescription && (
+                        <p className="text-xs text-muted-foreground bg-muted p-2 rounded-md">{selectedStrategyDescription}</p>
+                     )}
                 </div>
-                 <ScrollArea className="h-[calc(100vh-250px)]">
+                 <ScrollArea className="h-[calc(100vh-300px)]">
                     {allSignals.loading ? (
                          <div className="flex items-center justify-center py-10">
                              <p className="text-muted-foreground">Scanning market data for all symbols... This may take a minute.</p>
@@ -171,7 +188,5 @@ export function TradingSignalsSheet() {
         </Sheet>
     );
 }
-
-    
 
     
