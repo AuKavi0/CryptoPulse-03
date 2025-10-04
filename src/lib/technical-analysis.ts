@@ -78,6 +78,7 @@ export function calculateRSI(data: number[], period: number): (number | null)[] 
     let avgGain = 0;
     let avgLoss = 0;
 
+    // Calculate initial average gain and loss
     for (let i = 1; i <= period; i++) {
         const change = data[i] - data[i-1];
         if (change > 0) {
@@ -89,8 +90,16 @@ export function calculateRSI(data: number[], period: number): (number | null)[] 
     avgGain /= period;
     avgLoss /= period;
     
-    rsiArray[period] = 100 - (100 / (1 + (avgGain / avgLoss)));
+    // Calculate first RSI
+    if (avgLoss === 0) {
+        rsiArray[period] = 100;
+    } else {
+        const rs = avgGain / avgLoss;
+        rsiArray[period] = 100 - (100 / (1 + rs));
+    }
 
+
+    // Calculate subsequent RSIs
     for (let i = period + 1; i < data.length; i++) {
         const change = data[i] - data[i-1];
         let gain = 0;
@@ -115,6 +124,23 @@ export function calculateRSI(data: number[], period: number): (number | null)[] 
 
     return rsiArray;
 }
+
+export function calculateROC(data: number[], period: number): (number | null)[] {
+    if (data.length < period) {
+        return Array(data.length).fill(null);
+    }
+    const rocArray: (number | null)[] = Array(data.length).fill(null);
+    for (let i = period; i < data.length; i++) {
+        const prevPrice = data[i - period];
+        if (prevPrice !== 0) {
+            rocArray[i] = ((data[i] - prevPrice) / prevPrice) * 100;
+        } else {
+            rocArray[i] = 0;
+        }
+    }
+    return rocArray;
+}
+
 
 export function calculateATR(data: OHLCV[], period: number): (number | null)[] {
     if (data.length < period) return Array(data.length).fill(null);

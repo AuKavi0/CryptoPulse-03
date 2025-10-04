@@ -24,6 +24,13 @@ type AllSignalsState = {
     error: string | null;
 };
 
+const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
+    { value: "MACD", label: "MACD Crossover", description: "A trend-following momentum indicator that shows the relationship between two moving averages of a security's price." },
+    { value: "SUPERTREND", label: "SuperTrend", description: "A trend-following indicator based on Average True Range (ATR) that helps identify the primary trend." },
+    { value: "RSI", label: "RSI Crossover", description: "A momentum oscillator that measures the speed and change of price movements. Signal on midline crossover." },
+    { value: "ROC", label: "Rate of Change", description: "A momentum-based technical indicator that measures the percentage change in price between the current price and the price a certain number of periods ago." },
+];
+
 export function TradingSignalsSheet() {
     const { toast } = useToast();
     const [allSignals, setAllSignals] = useState<AllSignalsState>({ loading: false, data: null, error: null });
@@ -68,8 +75,9 @@ export function TradingSignalsSheet() {
                                 <SelectValue placeholder="Select a strategy" />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="MACD">MACD Crossover</SelectItem>
-                                <SelectItem value="SUPERTREND">SuperTrend</SelectItem>
+                                {STRATEGIES.map(strat => (
+                                     <SelectItem key={strat.value} value={strat.value}>{strat.label}</SelectItem>
+                                ))}
                             </SelectContent>
                         </Select>
                     </div>
@@ -139,7 +147,7 @@ export function TradingSignalsSheet() {
 
                         ) : (
                             <div className="text-center text-sm text-muted-foreground py-10 w-full border rounded-md">
-                                No active signals found after scanning all symbols.
+                                No active signals found for the '{STRATEGIES.find(s => s.value === selectedStrategy)?.label}' strategy.
                             </div>
                         )
                     ) : (
