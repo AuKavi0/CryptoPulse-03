@@ -1,4 +1,5 @@
 
+
 export type OHLCV = {
     timestamp: number;
     open: number;
@@ -117,4 +118,60 @@ export function calculateAverageVolume(data: number[], period: number): (number 
     }
     
     return avgVolumeArray;
+}
+
+
+export type SuperTrendResult = {
+    superTrend: number;
+    direction: number; // 1 for uptrend, -1 for downtrend
+};
+
+export function calculateSuperTrend(data: OHLCV[], atrPeriod: number, multiplier: number): SuperTrendResult[] {
+    const atr = calculateATR(data, atrPeriod);
+    const results: SuperTrendResult[] = [];
+
+    if (data.length < atrPeriod) return [];
+
+    let finalUpperBand = 0;
+    let finalLowerBand = 0;
+    let superTrend = 0;
+    let direction = 1;
+
+    for (let i = atrPeriod; i < data.length; i++) {
+        const high = data[i].high;
+        const low = data[i].low;
+        const close = data[i].close;
+        const prevClose = data[i - 1].close;
+        const currentAtr = atr[i];
+
+        if (currentAtr === null) {
+            results.push({ superTrend: 0, direction: 0 });
+            continue;
+        }
+
+        const basicUpperBand = (high + low) / 2 + multiplier * currentAtr;
+        const basicLowerBand = (high + low) / 2 - multiplier * currentAtr;
+        
+        if (i === atrPeriod) { // Initialization
+             finalUpperBand = basicUpperBand;
+             finalLowerBand = basicLowerBand;
+        } else {
+            finalUpperBand = (basicUpperBand < finalUpperBand || prevClose > finalUpperBand) ? basicUpperBand : finalUpperBand;
+            finalLowerBand = (basicLowerBand > finalLowerBand || prevClose < finalLowerBand) ? basicLowerBand : finalLowerBand;
+        }
+
+
+        if (superTrend === finalUpperBand) {
+            direction = close > finalUpperBand ? 1 : -1;
+        } else {
+             direction = close < finalLowerBand ? -1 : 1;
+        }
+        
+        superTrend = direction === 1 ? finalLowerBand : finalUpperBand;
+
+        results.push({ superTrend, direction });
+    }
+    // Pad results to match input data length
+    const padding = Array(data.length - results.length).fill({ superTrend: 0, direction: 0 });
+    return [...padding, ...results];
 }

@@ -11,18 +11,16 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { calculateATR, calculateAverageVolume, calculateEMA, calculateRSI, type OHLCV } from '@/lib/technical-analysis';
+import { calculateATR, calculateAverageVolume, calculateRSI, calculateSuperTrend, type OHLCV } from '@/lib/technical-analysis';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 
 
 // --- Configuration ---
-const SHORT_EMA_PERIOD = 12;
-const LONG_EMA_PERIOD = 26;
+const ATR_PERIOD = 10;
+const ATR_MULTIPLIER = 3.0; // Standard for SuperTrend
 const RSI_PERIOD = 14;
 const RSI_OVERBOUGHT = 70;
 const RSI_OVERSOLD = 30;
-const ATR_PERIOD = 14;
-const ATR_MULTIPLIER = 2.0;
 const VOLUME_PERIOD = 20;
 
 const GenerateTradingSignalInputSchema = z.object({
@@ -107,54 +105,60 @@ const generateTradingSignalFlow = ai.defineFlow(
   async ({ symbol, timeframe }) => {
     const ohlcv = await fetchOHLCV(symbol, timeframe);
 
-    if (!ohlcv || ohlcv.length < LONG_EMA_PERIOD) {
+    if (!ohlcv || ohlcv.length < ATR_PERIOD + 2) {
         return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough historical data to perform analysis." };
     }
 
     const closePrices = ohlcv.map(d => d.close);
     const volumes = ohlcv.map(d => d.volume);
 
-    const shortEmas = calculateEMA(closePrices, SHORT_EMA_PERIOD);
-    const longEmas = calculateEMA(closePrices, LONG_EMA_PERIOD);
+    const superTrendResults = calculateSuperTrend(ohlcv, ATR_PERIOD, ATR_MULTIPLIER);
     const rsis = calculateRSI(closePrices, RSI_PERIOD);
-    const atrs = calculateATR(ohlcv, ATR_PERIOD);
     const avgVolumes = calculateAverageVolume(volumes, VOLUME_PERIOD);
-
+    
     // Get the latest two completed candles
     const latestIndex = ohlcv.length - 2;
     const previousIndex = ohlcv.length - 3;
     
-    if (latestIndex < 1 || previousIndex < 0) {
+    if (latestIndex < 1 || previousIndex < 0 || superTrendResults.length <= latestIndex) {
         return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data points for comparison." };
     }
 
     const latest = {
-        short_ema: shortEmas[latestIndex],
-        long_ema: longEmas[latestIndex],
+        close: closePrices[latestIndex],
+        superTrend: superTrendResults[latestIndex]?.superTrend,
+        direction: superTrendResults[latestIndex]?.direction,
         rsi: rsis[latestIndex],
-        atr: atrs[latestIndex],
         volume: volumes[latestIndex],
         avg_volume: avgVolumes[latestIndex],
-        close: closePrices[latestIndex],
     };
 
     const previous = {
-        short_ema: shortEmas[previousIndex],
-        long_ema: longEmas[previousIndex],
+        close: closePrices[previousIndex],
+        superTrend: superTrendResults[previousIndex]?.superTrend,
+        direction: superTrendResults[previousIndex]?.direction,
     };
+    
+    if (latest.superTrend === undefined || previous.superTrend === undefined) {
+         return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate SuperTrend." };
+    }
 
     const is_volume_ok = latest.volume && latest.avg_volume && latest.volume > latest.avg_volume;
 
-    // --- Bullish Signal Logic ---
-    const is_bullish_cross = previous.short_ema !== null && previous.long_ema !== null && latest.short_ema !== null && latest.long_ema !== null &&
-                              previous.short_ema < previous.long_ema && latest.short_ema > latest.long_ema;
-
+    // --- Bullish Signal Logic (SuperTrend) ---
+    const is_bullish_cross = previous.direction === -1 && latest.direction === 1;
     const is_bullish_rsi = latest.rsi !== null && latest.rsi > 50 && latest.rsi < RSI_OVERBOUGHT;
     
     if (is_bullish_cross && is_bullish_rsi && is_volume_ok) {
         const entry_price = latest.close!;
-        const stop_loss = entry_price - (latest.atr! * ATR_MULTIPLIER);
+        const stop_loss = latest.superTrend; // SuperTrend line acts as a dynamic stop-loss
         const risk = entry_price - stop_loss;
+        
+        // Ensure risk is positive to avoid invalid targets
+        if (risk <= 0) {
+             return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk calculation for LONG signal." };
+        }
+
         const tp1 = entry_price + risk * 1.5;
         const tp2 = entry_price + risk * 3.0;
 
@@ -166,20 +170,24 @@ const generateTradingSignalFlow = ai.defineFlow(
             tp1,
             tp2,
             sl: stop_loss,
-            reason: "Bullish EMA crossover confirmed with strong RSI and high volume."
+            reason: "Bullish SuperTrend crossover confirmed with strong RSI and high volume."
         };
     }
 
-    // --- Bearish Signal Logic ---
-    const is_bearish_cross = previous.short_ema !== null && previous.long_ema !== null && latest.short_ema !== null && latest.long_ema !== null &&
-                             previous.short_ema > previous.long_ema && latest.short_ema < latest.long_ema;
-
+    // --- Bearish Signal Logic (SuperTrend) ---
+    const is_bearish_cross = previous.direction === 1 && latest.direction === -1;
     const is_bearish_rsi = latest.rsi !== null && latest.rsi < 50 && latest.rsi > RSI_OVERSOLD;
 
     if (is_bearish_cross && is_bearish_rsi && is_volume_ok) {
         const entry_price = latest.close!;
-        const stop_loss = entry_price + (latest.atr! * ATR_MULTIPLIER);
+        const stop_loss = latest.superTrend; // SuperTrend line acts as a dynamic stop-loss
         const risk = stop_loss - entry_price;
+
+        // Ensure risk is positive
+        if (risk <= 0) {
+            return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk calculation for SHORT signal." };
+        }
+
         const tp1 = entry_price - risk * 1.5;
         const tp2 = entry_price - risk * 3.0;
 
@@ -191,7 +199,7 @@ const generateTradingSignalFlow = ai.defineFlow(
             tp1,
             tp2,
             sl: stop_loss,
-            reason: "Bearish EMA crossover confirmed with weak RSI and high volume."
+            reason: "Bearish SuperTrend crossover confirmed with weak RSI and high volume."
         };
     }
 
