@@ -248,3 +248,104 @@ export function calculateSuperTrend(data: OHLCV[], atrPeriod: number, multiplier
     }
     return results;
 }
+
+export function calculateSAR(data: OHLCV[], start: number, increment: number, max: number): number[] {
+    const result: number[] = new Array(data.length).fill(0);
+    if (data.length === 0) return result;
+
+    let isUptrend = true;
+    let accelerationFactor = start;
+    let extremePoint = data[0].high;
+    let sar = data[0].low;
+
+    result[0] = sar;
+
+    for (let i = 1; i < data.length; i++) {
+        const prevSar = sar;
+        const prevExtremePoint = extremePoint;
+        const prevIsUptrend = isUptrend;
+
+        if (isUptrend) {
+            sar = prevSar + accelerationFactor * (prevExtremePoint - prevSar);
+            if (data[i].low < sar) {
+                isUptrend = false;
+                sar = prevExtremePoint;
+                extremePoint = data[i].low;
+                accelerationFactor = start;
+            } else {
+                if (data[i].high > prevExtremePoint) {
+                    extremePoint = data[i].high;
+                    accelerationFactor = Math.min(max, accelerationFactor + increment);
+                }
+                sar = Math.min(sar, data[i-1].low, i > 1 ? data[i-2].low : data[i-1].low);
+            }
+        } else { // Downtrend
+            sar = prevSar - accelerationFactor * (prevSar - prevExtremePoint);
+             if (data[i].high > sar) {
+                isUptrend = true;
+                sar = prevExtremePoint;
+                extremePoint = data[i].high;
+                accelerationFactor = start;
+            } else {
+                if (data[i].low < prevExtremePoint) {
+                    extremePoint = data[i].low;
+                    accelerationFactor = Math.min(max, accelerationFactor + increment);
+                }
+                sar = Math.max(sar, data[i-1].high, i > 1 ? data[i-2].high : data[i-1].high);
+            }
+        }
+        result[i] = sar;
+    }
+    return result;
+}
+
+
+export type ChandelierExitResult = {
+    longStop: number;
+    shortStop: number;
+    direction: number; // 1 for long, -1 for short
+};
+
+export function calculateChandelierExit(data: OHLCV[], period: number, multiplier: number): ChandelierExitResult[] {
+    const atr = calculateATR(data, period);
+    const results: ChandelierExitResult[] = [];
+
+    let longStop = 0;
+    let shortStop = 0;
+    let direction = 1;
+
+    for (let i = 0; i < data.length; i++) {
+        if (atr[i] === null) {
+            results.push({ longStop: 0, shortStop: 0, direction: 1 });
+            continue;
+        }
+
+        const highestHigh = Math.max(...data.slice(Math.max(0, i - period + 1), i + 1).map(d => d.high));
+        const lowestLow = Math.min(...data.slice(Math.max(0, i - period + 1), i + 1).map(d => d.low));
+
+        const currentLongStop = highestHigh - atr[i]! * multiplier;
+        const currentShortStop = lowestLow + atr[i]! * multiplier;
+
+        if (i > 0) {
+            longStop = data[i].close > results[i-1].longStop ? Math.max(currentLongStop, results[i-1].longStop) : currentLongStop;
+            shortStop = data[i].close < results[i-1].shortStop ? Math.min(currentShortStop, results[i-1].shortStop) : currentShortStop;
+        } else {
+            longStop = currentLongStop;
+            shortStop = currentShortStop;
+        }
+        
+        const prevDirection = i > 0 ? results[i-1].direction : 1;
+        
+        if (data[i].close > (i > 0 ? results[i-1].shortStop : shortStop)) {
+            direction = 1;
+        } else if (data[i].close < (i > 0 ? results[i-1].longStop : longStop)) {
+            direction = -1;
+        } else {
+            direction = prevDirection;
+        }
+
+        results.push({ longStop, shortStop, direction });
+    }
+
+    return results;
+}

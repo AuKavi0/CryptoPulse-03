@@ -10,7 +10,7 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, type OHLCV } from '@/lib/technical-analysis';
+import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV } from '@/lib/technical-analysis';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 
 
@@ -23,12 +23,17 @@ const SUPERTREND_PERIOD = 10;
 const SUPERTREND_MULTIPLIER = 3.0;
 const RSI_PERIOD = 14;
 const ROC_PERIOD = 9;
+const PSAR_START = 0.02;
+const PSAR_INCREMENT = 0.02;
+const PSAR_MAX = 0.2;
+const CE_PERIOD = 22;
+const CE_MULTIPLIER = 3.0;
 
 
 const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
   timeframe: z.string().default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
-  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC"]).default("MACD").describe("The trading strategy to use."),
+  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT"]).default("MACD").describe("The trading strategy to use."),
 });
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
 
@@ -115,6 +120,76 @@ const generateTradingSignalFlow = ai.defineFlow(
     const latestAtr = atrResults[latestIndex];
 
     switch (strategy) {
+        case "CHANDELIER_EXIT": {
+            const chandelierResults = calculateChandelierExit(ohlcv, CE_PERIOD, CE_MULTIPLIER);
+            const latestChandelier = chandelierResults[latestIndex];
+            const prevChandelier = chandelierResults[latestIndex-1];
+
+            if (!latestChandelier || !prevChandelier || !latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Chandelier Exit." };
+            }
+
+            if (latestChandelier.direction === 1 && prevChandelier.direction === -1) { // Bullish trend start
+                const entry_price = latestCandle.close;
+                const sl = latestChandelier.longStop;
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: "Price crossed above Chandelier Exit Short Stop."
+                };
+            }
+            if (latestChandelier.direction === -1 && prevChandelier.direction === 1) { // Bearish trend start
+                const entry_price = latestCandle.close;
+                const sl = latestChandelier.shortStop;
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: "Price crossed below Chandelier Exit Long Stop."
+                };
+            }
+            break;
+        }
+        case "PSAR": {
+             if (ohlcv.length < 2) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for PSAR." };
+            }
+            const sarResults = calculateSAR(ohlcv, PSAR_START, PSAR_INCREMENT, PSAR_MAX);
+            const latestSar = sarResults[latestIndex];
+            const prevSar = sarResults[latestIndex-1];
+
+            if (!latestSar || !prevSar || !latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate PSAR." };
+            }
+
+            if (latestSar > latestCandle.close && prevSar <= ohlcv[latestIndex - 1].close) { // Bearish reversal
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: "Parabolic SAR flipped above price."
+                };
+            }
+            if (latestSar < latestCandle.close && prevSar >= ohlcv[latestIndex - 1].close) { // Bullish reversal
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: "Parabolic SAR flipped below price."
+                };
+            }
+            break;
+        }
+
         case "ROC": {
             if (ohlcv.length < ROC_PERIOD) {
                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for ROC." };
@@ -288,7 +363,7 @@ const generateTradingSignalFlow = ai.defineFlow(
 
 // --- Flow to scan all symbols ---
 const AllSignalsInputSchema = z.object({
-    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC"]).default("MACD"),
+    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT"]).default("MACD"),
 });
 export type AllSignalsInput = z.infer<typeof AllSignalsInputSchema>;
 

@@ -29,6 +29,8 @@ const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
     { value: "SUPERTREND", label: "SuperTrend", description: "A trend-following indicator based on Average True Range (ATR) that helps identify the primary trend." },
     { value: "RSI", label: "RSI Crossover", description: "A momentum oscillator that measures the speed and change of price movements. Signal on midline crossover." },
     { value: "ROC", label: "Rate of Change", description: "A momentum-based technical indicator that measures the percentage change in price between the current price and the price a certain number of periods ago." },
+    { value: "PSAR", label: "Parabolic SAR", description: "A trend-following indicator used to determine trend direction and potential reversals in price." },
+    { value: "CHANDELIER_EXIT", label: "Chandelier Exit", description: "A volatility-based indicator that sets a trailing stop-loss based on the Average True Range (ATR)." },
 ];
 
 export function TradingSignalsSheet() {
