@@ -300,7 +300,7 @@ export function Dashboard() {
   useEffect(() => {
     if (!isClient) return;
 
-    const ws = new WebSocket('wss://fapi.binance.com/ws/!miniTicker@arr');
+    const ws = new WebSocket('wss://fstream.binance.com/ws/!miniTicker@arr');
 
     ws.onopen = () => {
         console.log('WebSocket connection established');
@@ -685,15 +685,5 @@ export const formatPriceFixed = (price: number | null) => {
     }
     return price.toFixed(2);
 }
-
-    
-
-    
-
-    
-
-
-
-    
 
     
