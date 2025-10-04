@@ -392,8 +392,8 @@ export function calculateTSI(data: number[], long: number, short: number, signal
             const currentSignal = signalEma[signalIndex];
             if (currentSignal !== null && currentSignal !== undefined) {
                  results[i] = { tsi: tsiLine[i]!, signal: currentSignal };
+                 signalIndex++;
             }
-            signalIndex++;
         }
     }
 
@@ -578,4 +578,102 @@ export function calculateVWAP(data: OHLCV[]): (VWAPResult | null)[] {
         }
     }
     return results;
+}
+
+function calculateT3(data: number[], period: number, b: number = 0.7): (number | null)[] {
+    if (data.length < period) return Array(data.length).fill(null);
+
+    const e1 = calculateEMA(data, period);
+    const e2 = calculateEMA(e1.map(v => v ?? 0), period);
+    const e3 = calculateEMA(e2.map(v => v ?? 0), period);
+    const e4 = calculateEMA(e3.map(v => v ?? 0), period);
+    const e5 = calculateEMA(e4.map(v => v ?? 0), period);
+    const e6 = calculateEMA(e5.map(v => v ?? 0), period);
+
+    const c1 = -b * b * b;
+    const c2 = 3 * b * b + 3 * b * b * b;
+    const c3 = -6 * b * b - 3 * b - 3 * b * b * b;
+    const c4 = 1 + 3 * b + b * b * b + 3 * b * b;
+
+    const results: (number | null)[] = [];
+    for (let i = 0; i < data.length; i++) {
+        if (e6[i] !== null && e5[i] !== null && e4[i] !== null && e3[i] !== null) {
+            results.push(c1 * e6[i]! + c2 * e5[i]! + c3 * e4[i]! + c4 * e3[i]!);
+        } else {
+            results.push(null);
+        }
+    }
+    return results;
+}
+
+export type BXTrenderResult = {
+    shortTermXtrender: number;
+    longTermXtrender: number;
+    maShortTermXtrender: number;
+};
+
+export function calculateBXTrender(data: OHLCV[]): (BXTrenderResult | null)[] {
+    const short_l1 = 5;
+    const short_l2 = 20;
+    const short_l3 = 15;
+    const long_l1 = 5;
+    const long_l2 = 10;
+    const t3_period = 5;
+
+    const closePrices = data.map(d => d.close);
+    const ema_short1 = calculateEMA(closePrices, short_l1);
+    const ema_short2 = calculateEMA(closePrices, short_l2);
+    const ema_long1 = calculateEMA(closePrices, long_l1);
+    const ema_long2 = calculateEMA(closePrices, long_l2);
+
+    const diff_short = ema_short1.map((v, i) => (v !== null && ema_short2[i] !== null) ? v - ema_short2[i]! : null).filter(v => v !== null) as number[];
+    const diff_long = ema_long1.map((v, i) => (v !== null && ema_long2[i] !== null) ? v - ema_long2[i]! : null).filter(v => v !== null) as number[];
+
+    const rsi_short = calculateRSI(diff_short, short_l3);
+    const rsi_long = calculateRSI(diff_long, long_l2);
+
+    const shortTermXtrender = rsi_short.map(v => v !== null ? v - 50 : null);
+    const longTermXtrender = rsi_long.map(v => v !== null ? v - 50 : null);
+
+    const maShortTermXtrender = calculateT3(shortTermXtrender.filter(v => v !== null) as number[], t3_period);
+
+    const results: (BXTrenderResult | null)[] = [];
+    for (let i = 0; i < data.length; i++) {
+        // This alignment is tricky. We'll approximate by padding with nulls at the start.
+        const stx = i >= data.length - shortTermXtrender.length ? shortTermXtrender[i - (data.length - shortTermXtrender.length)] : null;
+        const ltx = i >= data.length - longTermXtrender.length ? longTermXtrender[i - (data.length - longTermXtrender.length)] : null;
+        const ma_stx = i >= data.length - maShortTermXtrender.length ? maShortTermXtrender[i - (data.length - maShortTermXtrender.length)] : null;
+        
+        if (stx !== null && ltx !== null && ma_stx !== null) {
+            results.push({
+                shortTermXtrender: stx,
+                longTermXtrender: ltx,
+                maShortTermXtrender: ma_stx
+            });
+        } else {
+            results.push(null);
+        }
+    }
+    
+    // The above loop is complex to align, let's pad the start of the final array instead.
+    // The number of nulls needed depends on the longest period used in the calculations.
+    // A simpler approach is to pad the results to match the original data length.
+    const finalResults: (BXTrenderResult | null)[] = Array(data.length).fill(null);
+    let resultIndex = 0;
+    for (let i = 0; i < data.length && resultIndex < results.length; i++) {
+      if (results[i] !== null) {
+        finalResults[i] = results[i];
+        resultIndex++;
+      }
+    }
+     // Re-aligning the results at the end
+    const alignedResults: (BXTrenderResult | null)[] = Array(data.length).fill(null);
+    const validResults = results.filter(r => r !== null) as BXTrenderResult[];
+    const offset = data.length - validResults.length;
+    for (let i = 0; i < validResults.length; i++) {
+        alignedResults[i + offset] = validResults[i];
+    }
+
+
+    return alignedResults;
 }

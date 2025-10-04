@@ -10,7 +10,7 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV, calculateEMA, calculateTSI, calculateStochastic, calculateSSLChannel, calculateDMI, calculateAwesomeOscillator, calculateVWAP } from '@/lib/technical-analysis';
+import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV, calculateEMA, calculateTSI, calculateStochastic, calculateSSLChannel, calculateDMI, calculateAwesomeOscillator, calculateVWAP, calculateBXTrender } from '@/lib/technical-analysis';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 
 
@@ -48,7 +48,7 @@ const ICHIMOKU_KIJUN = 26;
 const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
   timeframe: z.string().default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
-  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku"]).default("MACD").describe("The trading strategy to use."),
+  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender"]).default("MACD").describe("The trading strategy to use."),
 });
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
 
@@ -135,6 +135,42 @@ const generateTradingSignalFlow = ai.defineFlow(
     const latestAtr = atrResults[latestIndex];
 
     switch (strategy) {
+        case "B-Xtrender": {
+            const bxResults = calculateBXTrender(ohlcv);
+            const latestBx = bxResults[latestIndex];
+            const prevBx = bxResults[latestIndex - 1];
+
+            if (!latestBx || !prevBx || !latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate B-Xtrender." };
+            }
+
+            const is_bullish_cross = latestBx.maShortTermXtrender > prevBx.maShortTermXtrender && latestBx.longTermXtrender > 0 && latestBx.longTermXtrender > prevBx.longTermXtrender && latestBx.shortTermXtrender > 0 && latestBx.shortTermXtrender > prevBx.shortTermXtrender;
+            if (is_bullish_cross) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: "B-Xtrender bullish signal."
+                };
+            }
+
+            const is_bearish_cross = latestBx.maShortTermXtrender < prevBx.maShortTermXtrender && latestBx.longTermXtrender < 0 && latestBx.longTermXtrender < prevBx.longTermXtrender && latestBx.shortTermXtrender < 0 && latestBx.shortTermXtrender < prevBx.shortTermXtrender;
+            if (is_bearish_cross) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: "B-Xtrender bearish signal."
+                };
+            }
+            break;
+        }
         case "Ichimoku": {
             const closePrices = ohlcv.map(d => d.close);
             if (closePrices.length < ICHIMOKU_KIJUN) {
@@ -683,7 +719,7 @@ const generateTradingSignalFlow = ai.defineFlow(
 
 // --- Flow to scan all symbols ---
 const AllSignalsInputSchema = z.object({
-    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku"]).default("MACD"),
+    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender"]).default("MACD"),
 });
 export type AllSignalsInput = z.infer<typeof AllSignalsInputSchema>;
 
