@@ -363,39 +363,41 @@ export function calculateTSI(data: number[], long: number, short: number, signal
 
     const doubleSmooth = (src: number[], l: number, s: number) => {
         const firstEma = calculateEMA(src, l);
-        const secondEma = calculateEMA(firstEma.map(v => v === null ? 0 : v), s); 
-        return secondEma;
+        // Ensure the array passed to the second EMA is of type number[]
+        const secondEmaInput = firstEma.map(v => v === null ? 0 : v); 
+        return calculateEMA(secondEmaInput, s);
     }
     
     const doubleSmoothedPc = doubleSmooth(pc, long, short);
     const doubleSmoothedAbsPc = doubleSmooth(absPc, long, short);
     
-    const tsiLine = doubleSmoothedPc.map((val, i) => {
-        const absVal = doubleSmoothedAbsPc[i];
-        if (val === null || absVal === null || absVal === 0) return null;
-        return 100 * (val / absVal);
-    });
+    const tsiLine: (number | null)[] = [];
+    for(let i = 0; i < data.length; i++) {
+        const pcVal = doubleSmoothedPc[i];
+        const absPcVal = doubleSmoothedAbsPc[i];
+        if (pcVal !== null && absPcVal !== null && absPcVal !== 0) {
+            tsiLine.push(100 * (pcVal / absPcVal));
+        } else {
+            tsiLine.push(null);
+        }
+    }
 
     const validTsiValues = tsiLine.filter(v => v !== null) as number[];
     const signalEma = calculateEMA(validTsiValues, signal);
     
-    const alignedSignalLine: (number|null)[] = Array(tsiLine.length).fill(null);
+    const results: (TSIResult | null)[] = Array(data.length).fill(null);
     let signalIndex = 0;
-    for (let i=0; i<tsiLine.length; i++) {
+    for (let i = 0; i < data.length; i++) {
         if (tsiLine[i] !== null) {
-            alignedSignalLine[i] = signalEma[signalIndex];
+            const currentSignal = signalEma[signalIndex];
+            if (currentSignal !== null && currentSignal !== undefined) {
+                 results[i] = { tsi: tsiLine[i]!, signal: currentSignal };
+            }
             signalIndex++;
         }
     }
 
-    return data.map((_, i) => {
-        const currentTsi = tsiLine[i];
-        const currentSignal = alignedSignalLine[i];
-        if (currentTsi !== null && currentSignal !== null && currentTsi !== undefined && currentSignal !== undefined) {
-            return { tsi: currentTsi, signal: currentSignal };
-        }
-        return null;
-    });
+    return results;
 }
 
 export type StochasticResult = {
@@ -407,29 +409,40 @@ export function calculateStochastic(data: OHLCV[], period: number, smoothK: numb
     if (data.length < period) return Array(data.length).fill(null);
     
     const stochK: (number | null)[] = [];
-    for (let i = period - 1; i < data.length; i++) {
+    for(let i=0; i<data.length; i++) {
+        if (i < period -1) {
+            stochK.push(null);
+            continue;
+        }
         const slice = data.slice(i - period + 1, i + 1);
         const highestHigh = Math.max(...slice.map(d => d.high));
         const lowestLow = Math.min(...slice.map(d => d.low));
         const currentClose = data[i].close;
         if (highestHigh === lowestLow) {
-            stochK.push(i > 0 ? stochK[i-1] : 50);
+            stochK.push(i > 0 && stochK[i-1] !== null ? stochK[i-1] : 50);
         } else {
             stochK.push(100 * ((currentClose - lowestLow) / (highestHigh - lowestLow)));
         }
     }
 
-    const kLine = calculateEMA(stochK, smoothK);
-    const dLine = calculateEMA(kLine, smoothD);
+    const validStochK = stochK.filter(v => v !== null) as number[];
+    const kLineEma = calculateEMA(validStochK, smoothK);
+    const dLineEma = calculateEMA(kLineEma.filter(v => v !== null) as number[], smoothD);
 
-    const results: (StochasticResult | null)[] = [];
-    for (let i = 0; i < data.length; i++) {
-        const k = kLine[i - (period - 1)];
-        const d = dLine[i - (period - 1)];
-        if (k !== null && d !== null && k !== undefined && d !== undefined) {
-            results.push({ k, d });
-        } else {
-            results.push(null);
+    const results: (StochasticResult | null)[] = Array(data.length).fill(null);
+    let kIndex = 0;
+    let dIndex = 0;
+    for(let i = 0; i < data.length; i++) {
+        if (stochK[i] !== null) {
+            const k = kLineEma[kIndex];
+            if (k !== null) {
+                 const d = dLineEma[dIndex];
+                 if(d !== null && d !== undefined) {
+                    results[i] = {k, d};
+                    dIndex++;
+                 }
+            }
+            kIndex++;
         }
     }
     
@@ -463,6 +476,106 @@ export function calculateSSLChannel(data: OHLCV[], period: number): (SSLChannelR
         const sslDown = hlv < 0 ? smaHigh[i]! : smaLow[i]!;
         const sslUp = hlv < 0 ? smaLow[i]! : smaHigh[i]!;
         results.push({ sslUp, sslDown });
+    }
+    return results;
+}
+
+export type DMIResult = {
+    pdi: number;
+    ndi: number;
+    adx: number;
+};
+
+export function calculateDMI(data: OHLCV[], period: number, adxSmoothing: number): (DMIResult | null)[] {
+    if (data.length < period) return Array(data.length).fill(null);
+
+    const results: (DMIResult | null)[] = Array(data.length).fill(null);
+    const trA = Array(data.length).fill(0);
+    const pdmA = Array(data.length).fill(0);
+    const ndmA = Array(data.length).fill(0);
+    const pdiA = Array(data.length).fill(0);
+    const ndiA = Array(data.length).fill(0);
+    const dxA = Array(data.length).fill(0);
+
+    for (let i = 1; i < data.length; i++) {
+        const tr = Math.max(data[i].high - data[i].low, Math.abs(data[i].high - data[i - 1].close), Math.abs(data[i].low - data[i - 1].close));
+        const pdm = data[i].high - data[i - 1].high > data[i - 1].low - data[i].low ? Math.max(data[i].high - data[i - 1].high, 0) : 0;
+        const ndm = data[i - 1].low - data[i].low > data[i].high - data[i - 1].high ? Math.max(data[i - 1].low - data[i].low, 0) : 0;
+        
+        trA[i] = tr;
+        pdmA[i] = pdm;
+        ndmA[i] = ndm;
+    }
+
+    const sm = (arr: number[], len: number) => {
+        const s = Array(arr.length).fill(0);
+        s[len - 1] = arr.slice(0, len).reduce((a, b) => a + b, 0);
+        for (let i = len; i < arr.length; i++) {
+            s[i] = s[i-1] - s[i-1]/len + arr[i];
+        }
+        return s;
+    }
+    
+    const trS = sm(trA, period);
+    const pdmS = sm(pdmA, period);
+    const ndmS = sm(ndmA, period);
+
+    for (let i = period - 1; i < data.length; i++) {
+        if(trS[i] !== 0){
+            pdiA[i] = 100 * (pdmS[i] / trS[i]);
+            ndiA[i] = 100 * (ndmS[i] / trS[i]);
+        }
+        if(pdiA[i] + ndiA[i] !== 0) {
+             dxA[i] = 100 * (Math.abs(pdiA[i] - ndiA[i]) / (pdiA[i] + ndiA[i]));
+        }
+    }
+    
+    const adxS = sm(dxA, adxSmoothing);
+
+    for (let i = period + adxSmoothing - 2; i < data.length; i++) {
+        results[i] = { pdi: pdiA[i], ndi: ndiA[i], adx: adxS[i] };
+    }
+    
+    return results;
+}
+
+export function calculateAwesomeOscillator(data: OHLCV[], fastPeriod: number, slowPeriod: number): (number | null)[] {
+    const hlc2 = data.map(d => (d.high + d.low) / 2);
+    const fastSma = calculateEMA(hlc2, fastPeriod);
+    const slowSma = calculateEMA(hlc2, slowPeriod);
+
+    const results: (number | null)[] = [];
+    for(let i = 0; i < data.length; i++){
+        if(fastSma[i] !== null && slowSma[i] !== null){
+            results.push(fastSma[i]! - slowSma[i]!);
+        } else {
+            results.push(null);
+        }
+    }
+    return results;
+}
+
+export type VWAPResult = {
+    vwap: number;
+    source: number;
+};
+export function calculateVWAP(data: OHLCV[]): (VWAPResult | null)[] {
+    const results: (VWAPResult | null)[] = [];
+    let cumulativeTypicalPriceVolume = 0;
+    let cumulativeVolume = 0;
+
+    for (let i = 0; i < data.length; i++) {
+        const typicalPrice = (data[i].high + data[i].low + data[i].close) / 3;
+        const volume = data[i].volume;
+        
+        cumulativeTypicalPriceVolume += typicalPrice * volume;
+        cumulativeVolume += volume;
+        
+        if (cumulativeVolume !== 0) {
+            results.push({ vwap: cumulativeTypicalPriceVolume / cumulativeVolume, source: typicalPrice });
+        } else {
+            results.push(null);
+        }
     }
     return results;
 }

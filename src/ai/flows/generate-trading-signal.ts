@@ -10,7 +10,7 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV, calculateEMA, calculateTSI, calculateStochastic, calculateSSLChannel } from '@/lib/technical-analysis';
+import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV, calculateEMA, calculateTSI, calculateStochastic, calculateSSLChannel, calculateDMI, calculateAwesomeOscillator, calculateVWAP } from '@/lib/technical-analysis';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 
 
@@ -37,12 +37,16 @@ const STOCH_PERIOD = 14;
 const STOCH_SMOOTH_K = 3;
 const STOCH_SMOOTH_D = 3;
 const SSL_PERIOD = 10;
+const DMI_LEN = 14;
+const DMI_ADX_SMOOTHING = 14;
+const AO_FAST_PERIOD = 5;
+const AO_SLOW_PERIOD = 34;
 
 
 const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
   timeframe: z.string().default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
-  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel"]).default("MACD").describe("The trading strategy to use."),
+  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP"]).default("MACD").describe("The trading strategy to use."),
 });
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
 
@@ -67,7 +71,7 @@ async function fetchOHLCV(symbol: string, timeframe: string): Promise<OHLCV[] | 
     try {
         const apiSymbol = symbol.replace('.P', '');
         const baseUrl = getBaseUrl();
-        const url = `${baseUrl}/fapi/v1/klines?symbol=${apiSymbol}&interval=${timeframe}&limit=200`;
+        const url = `${baseUrl}/fapi/v1/klines?symbol=${apiSymbol}&interval=${timeframe}&limit=500`;
         const response = await fetch(url);
         
         if (response.status === 404) {
@@ -129,6 +133,112 @@ const generateTradingSignalFlow = ai.defineFlow(
     const latestAtr = atrResults[latestIndex];
 
     switch (strategy) {
+        case "VWAP": {
+            const vwapResults = calculateVWAP(ohlcv);
+            const latestVwap = vwapResults[latestIndex];
+            const prevVwap = vwapResults[latestIndex - 1];
+
+            if (!latestVwap || !prevVwap || !latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate VWAP." };
+            }
+
+            if (latestCandle.close > latestVwap.vwap && ohlcv[latestIndex - 1].close <= prevVwap.vwap) { // Bullish crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: `Price crossed above VWAP.`
+                };
+            }
+            if (latestCandle.close < latestVwap.vwap && ohlcv[latestIndex - 1].close >= prevVwap.vwap) { // Bearish crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: `Price crossed below VWAP.`
+                };
+            }
+            break;
+        }
+        case "Awesome Oscillator": {
+            if (ohlcv.length < AO_SLOW_PERIOD) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Awesome Oscillator." };
+            }
+            const aoResults = calculateAwesomeOscillator(ohlcv, AO_FAST_PERIOD, AO_SLOW_PERIOD);
+            const latestAo = aoResults[latestIndex];
+            const prevAo = aoResults[latestIndex - 1];
+
+            if (latestAo === null || prevAo === null || !latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Awesome Oscillator." };
+            }
+
+            if (latestAo > 0 && prevAo <= 0) { // Bullish zero-line crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: `Awesome Oscillator crossed above zero.`
+                };
+            }
+            if (latestAo < 0 && prevAo >= 0) { // Bearish zero-line crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: `Awesome Oscillator crossed below zero.`
+                };
+            }
+            break;
+        }
+        case "DMI (ADX)": {
+            if (ohlcv.length < DMI_LEN + DMI_ADX_SMOOTHING) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for DMI (ADX)." };
+            }
+            const dmiResults = calculateDMI(ohlcv, DMI_LEN, DMI_ADX_SMOOTHING);
+            const latestDmi = dmiResults[latestIndex];
+            const prevDmi = dmiResults[latestIndex - 1];
+
+            if (!latestDmi || !prevDmi || !latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate DMI/ADX." };
+            }
+            
+            const adxThreshold = 20;
+            if (latestDmi.adx > adxThreshold && latestDmi.pdi > latestDmi.ndi && prevDmi.pdi <= prevDmi.ndi) { // Bullish crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: `DMI+ crossed above DMI- with ADX > ${adxThreshold}.`
+                };
+            }
+            if (latestDmi.adx > adxThreshold && latestDmi.pdi < latestDmi.ndi && prevDmi.pdi >= prevDmi.ndi) { // Bearish crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: `DMI+ crossed below DMI- with ADX > ${adxThreshold}.`
+                };
+            }
+            break;
+        }
         case "SSL Channel": {
             if (ohlcv.length < SSL_PERIOD) {
                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for SSL Channel." };
@@ -527,7 +637,7 @@ const generateTradingSignalFlow = ai.defineFlow(
 
 // --- Flow to scan all symbols ---
 const AllSignalsInputSchema = z.object({
-    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel"]).default("MACD"),
+    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP"]).default("MACD"),
 });
 export type AllSignalsInput = z.infer<typeof AllSignalsInputSchema>;
 

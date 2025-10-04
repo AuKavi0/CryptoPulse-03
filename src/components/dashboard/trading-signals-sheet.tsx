@@ -34,6 +34,9 @@ const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
     { value: "TSI", label: "True Strength Index", description: "A momentum oscillator good for identifying trends and overbought/oversold conditions." },
     { value: "Stochastic", label: "Stochastic", description: "A momentum indicator comparing a particular closing price of a security to a range of its prices over a certain period of time." },
     { value: "SSL Channel", label: "SSL Channel", description: "A baseline indicator that uses moving averages of highs and lows to determine trend." },
+    { value: "DMI (ADX)", label: "DMI (ADX)", description: "Directional Movement Index. Identifies trend strength and direction."},
+    { value: "Awesome Oscillator", label: "Awesome Oscillator", description: "A momentum indicator reflecting the difference between two moving averages."},
+    { value: "VWAP", label: "VWAP Crossover", description: "Volume-Weighted Average Price. Signals based on price crossing this benchmark."},
 ];
 
 export function TradingSignalsSheet() {
