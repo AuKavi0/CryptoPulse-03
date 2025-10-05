@@ -10,7 +10,7 @@
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
-import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV, calculateEMA, calculateTSI, calculateStochastic, calculateSSLChannel, calculateDMI, calculateAwesomeOscillator, calculateVWAP, calculateBXTrender } from '@/lib/technical-analysis';
+import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV, calculateEMA, calculateTSI, calculateStochastic, calculateSSLChannel, calculateDMI, calculateAwesomeOscillator, calculateVWAP, calculateBXTrender, calculateVortex } from '@/lib/technical-analysis';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 
 
@@ -43,12 +43,13 @@ const AO_FAST_PERIOD = 5;
 const AO_SLOW_PERIOD = 34;
 const ICHIMOKU_TENKAN = 9;
 const ICHIMOKU_KIJUN = 26;
+const VORTEX_PERIOD = 14;
 
 
 const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
   timeframe: z.string().default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
-  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender"]).default("MACD").describe("The trading strategy to use."),
+  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator"]).default("MACD").describe("The trading strategy to use."),
 });
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
 
@@ -135,6 +136,42 @@ const generateTradingSignalFlow = ai.defineFlow(
     const latestAtr = atrResults[latestIndex];
 
     switch (strategy) {
+        case "Vortex Indicator": {
+            if (ohlcv.length < VORTEX_PERIOD) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Vortex Indicator." };
+            }
+            const vortexResults = calculateVortex(ohlcv, VORTEX_PERIOD);
+            const latestVortex = vortexResults[latestIndex];
+            const prevVortex = vortexResults[latestIndex - 1];
+
+            if (!latestVortex || !prevVortex || !latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Vortex Indicator." };
+            }
+
+            if (latestVortex.viPlus > latestVortex.viMinus && prevVortex.viPlus <= prevVortex.viMinus) { // Bullish crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: `Vortex VI+ crossed above VI-.`
+                };
+            }
+            if (latestVortex.viPlus < latestVortex.viMinus && prevVortex.viPlus >= prevVortex.viMinus) { // Bearish crossover
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: `Vortex VI+ crossed below VI-.`
+                };
+            }
+            break;
+        }
         case "B-Xtrender": {
             const bxResults = calculateBXTrender(ohlcv);
             const latestBx = bxResults[latestIndex];
@@ -719,7 +756,7 @@ const generateTradingSignalFlow = ai.defineFlow(
 
 // --- Flow to scan all symbols ---
 const AllSignalsInputSchema = z.object({
-    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender"]).default("MACD"),
+    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator"]),
 });
 export type AllSignalsInput = z.infer<typeof AllSignalsInputSchema>;
 
@@ -743,7 +780,7 @@ const generateAllTradingSignalsFlow = ai.defineFlow(
     const timeframe = '1h';
     
     const analysisPromises = SYMBOLS_TO_WATCH.map(symbol => 
-      generateTradingSignalFlow({ symbol, timeframe, strategy })
+      generateTradingSignalFlow({ symbol, timeframe, strategy: strategy || 'MACD' })
     );
 
     const results = await Promise.all(analysisPromises);
@@ -757,3 +794,5 @@ const generateAllTradingSignalsFlow = ai.defineFlow(
     };
   }
 );
+
+    

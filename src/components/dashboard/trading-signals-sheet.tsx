@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 import { formatPriceFixed } from '../dashboard';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
-type Strategy = AllSignalsInput['strategy'];
+type Strategy = NonNullable<AllSignalsInput['strategy']>;
 
 type AllSignalsState = {
     loading: boolean;
@@ -40,7 +40,8 @@ const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
     { value: "Awesome Oscillator", label: "Awesome Oscillator", description: "A momentum indicator reflecting the difference between two moving averages."},
     { value: "VWAP", label: "VWAP Crossover", description: "Volume-Weighted Average Price. Signals based on price crossing this benchmark."},
     { value: "Ichimoku", label: "Ichimoku (Tenkan/Kijun Cross)", description: "A comprehensive indicator identifying trend, support, and resistance. Signal on Tenkan/Kijun cross." },
-    { value: "B-Xtrender", label: "B-Xtrender", description: "A complex indicator using RSI and EMAs to define short and long-term trends." }
+    { value: "B-Xtrender", label: "B-Xtrender", description: "A complex indicator using RSI and EMAs to define short and long-term trends." },
+    { value: "Vortex Indicator", label: "Vortex Indicator", description: "A trend-following indicator that identifies the start of new trends by comparing positive and negative price movements." },
 ];
 
 export function TradingSignalsSheet() {

@@ -363,7 +363,6 @@ export function calculateTSI(data: number[], long: number, short: number, signal
 
     const doubleSmooth = (src: number[], l: number, s: number) => {
         const firstEma = calculateEMA(src, l);
-        // Ensure the array passed to the second EMA is of type number[]
         const secondEmaInput = firstEma.map(v => v === null ? 0 : v); 
         return calculateEMA(secondEmaInput, s);
     }
@@ -389,14 +388,18 @@ export function calculateTSI(data: number[], long: number, short: number, signal
     let signalIndex = 0;
     for (let i = 0; i < data.length; i++) {
         if (tsiLine[i] !== null) {
-            const currentSignal = signalEma[signalIndex];
-            if (currentSignal !== null && currentSignal !== undefined) {
-                 results[i] = { tsi: tsiLine[i]!, signal: currentSignal };
-                 signalIndex++;
+            // Find the correct index in signalEma
+            // This is tricky because `validTsiValues` is shorter than `tsiLine`.
+            // Let's count how many non-null values we've seen up to `i`.
+            const validCount = tsiLine.slice(0, i + 1).filter(v => v !== null).length;
+            if (validCount > 0) {
+                const currentSignal = signalEma[validCount - 1];
+                 if (currentSignal !== null && currentSignal !== undefined) {
+                    results[i] = { tsi: tsiLine[i]!, signal: currentSignal };
+                }
             }
         }
     }
-
     return results;
 }
 
@@ -677,3 +680,61 @@ export function calculateBXTrender(data: OHLCV[]): (BXTrenderResult | null)[] {
 
     return alignedResults;
 }
+
+export type VortexResult = {
+    viPlus: number;
+    viMinus: number;
+};
+
+export function calculateVortex(data: OHLCV[], period: number): (VortexResult | null)[] {
+    if (data.length < period) return Array(data.length).fill(null);
+
+    const results: (VortexResult | null)[] = Array(data.length).fill(null);
+    const trueRange: number[] = [];
+    const vortexMovementPlus: number[] = [];
+    const vortexMovementMinus: number[] = [];
+
+    for (let i = 1; i < data.length; i++) {
+        const high = data[i].high;
+        const low = data[i].low;
+        const prevHigh = data[i-1].high;
+        const prevLow = data[i-1].low;
+        const prevClose = data[i-1].close;
+        
+        const tr = Math.max(high - low, Math.abs(high - prevClose), Math.abs(low - prevClose));
+        trueRange.push(tr);
+        
+        vortexMovementPlus.push(Math.abs(high - prevLow));
+        vortexMovementMinus.push(Math.abs(low - prevHigh));
+    }
+    
+    // The arrays are one element shorter, so we prepend a 0 to align.
+    trueRange.unshift(0);
+    vortexMovementPlus.unshift(0);
+    vortexMovementMinus.unshift(0);
+
+    for (let i = period; i < data.length; i++) {
+        let sumTR = 0;
+        let sumVMPlus = 0;
+        let sumVMMinus = 0;
+        
+        for (let j = 0; j < period; j++) {
+            sumTR += trueRange[i - j];
+            sumVMPlus += vortexMovementPlus[i - j];
+            sumVMMinus += vortexMovementMinus[i - j];
+        }
+
+        if (sumTR === 0) {
+            results[i] = { viPlus: 0, viMinus: 0 };
+        } else {
+            results[i] = {
+                viPlus: sumVMPlus / sumTR,
+                viMinus: sumVMMinus / sumTR
+            };
+        }
+    }
+
+    return results;
+}
+
+    
