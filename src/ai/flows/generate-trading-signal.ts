@@ -862,12 +862,11 @@ const generateAllTradingSignalsFlow = ai.defineFlow(
     inputSchema: AllSignalsInputSchema,
     outputSchema: AllSignalsOutputSchema,
   },
-  async ({ strategy }) => {
-    console.log(`Starting scan of ${SYMBOLS_TO_WATCH.length} symbols using ${strategy} strategy.`);
-    const timeframe = '1h';
+  async ({ strategy, timeframe }) => {
+    console.log(`Starting scan of ${SYMBOLS_TO_WATCH.length} symbols using ${strategy} strategy on ${timeframe} timeframe.`);
     
     const analysisPromises = SYMBOLS_TO_WATCH.map(symbol => 
-      generateTradingSignalFlow({ symbol, timeframe, strategy: strategy || 'MACD' })
+      generateTradingSignalFlow({ symbol, timeframe: timeframe || '1h', strategy: strategy || 'MACD' })
     );
 
     const results = await Promise.all(analysisPromises);

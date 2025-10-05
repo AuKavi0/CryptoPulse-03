@@ -20,6 +20,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Skeleton } from '../ui/skeleton';
 
 type Strategy = NonNullable<AllSignalsInput['strategy']>;
+type Timeframe = NonNullable<AllSignalsInput['timeframe']>;
 
 type SignalWithAnalysis = GenerateTradingSignalOutput & {
     analysisLoading?: boolean;
@@ -59,16 +60,29 @@ const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
     { value: "STC", label: "STC (Schaff Trend Cycle)", description: "A cyclical oscillator that identifies up and down trends by tracking the cycle of an asset." }
 ];
 
+const TIMEFRAMES: { value: Timeframe, label: string }[] = [
+    { value: '1m', label: '1 Minute' },
+    { value: '5m', label: '5 Minutes' },
+    { value: '15m', label: '15 Minutes' },
+    { value: '30m', label: '30 Minutes' },
+    { value: '1h', label: '1 Hour' },
+    { value: '4h', label: '4 Hours' },
+    { value: '8h', label: '8 Hours' },
+    { value: '12h', label: '12 Hours' },
+    { value: '1d', label: '1 Day' },
+];
+
 export function TradingSignalsSheet() {
     const { toast } = useToast();
     const [allSignals, setAllSignals] = useState<AllSignalsState>({ loading: false, data: null, error: null });
     const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("SUPER_SIGNAL");
+    const [selectedTimeframe, setSelectedTimeframe] = useState<Timeframe>("1h");
     const [analysisDialog, setAnalysisDialog] = useState<AnalysisDialogState>({ open: false, signal: null, analysis: null });
 
     const handleScanAllSignals = async () => {
         setAllSignals({ loading: true, data: null, error: null });
         try {
-            const results = await getAllTradingSignals({ strategy: selectedStrategy });
+            const results = await getAllTradingSignals({ strategy: selectedStrategy, timeframe: selectedTimeframe });
             setAllSignals({ loading: false, data: results, error: null });
         } catch (e: any) {
             console.error("Error generating trading signals:", e);
@@ -170,8 +184,21 @@ export function TradingSignalsSheet() {
                                     </SelectContent>
                                 </Select>
                             </div>
-                            <Button onClick={handleScanAllSignals} disabled={allSignals.loading} className="w-full sm:col-span-2 self-end">
-                                {allSignals.loading ? "Scanning for Signals..." : <><Search className="mr-2 h-4 w-4" /> Scan All Symbols</>}
+                             <div className='sm:col-span-1'>
+                                <Label htmlFor="timeframe-select">Timeframe</Label>
+                                <Select value={selectedTimeframe} onValueChange={(value) => setSelectedTimeframe(value as Timeframe)}>
+                                    <SelectTrigger id="timeframe-select" className="w-full">
+                                        <SelectValue placeholder="Select a timeframe" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {TIMEFRAMES.map(tf => (
+                                            <SelectItem key={tf.value} value={tf.value}>{tf.label}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <Button onClick={handleScanAllSignals} disabled={allSignals.loading} className="w-full sm:col-span-1 self-end">
+                                {allSignals.loading ? "Scanning..." : <><Search className="mr-2 h-4 w-4" /> Scan</>}
                             </Button>
                         </div>
                         {selectedStrategyDescription && (
