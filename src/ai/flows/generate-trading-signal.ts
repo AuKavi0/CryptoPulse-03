@@ -54,7 +54,7 @@ const STC_SLOW_LENGTH = 50;
 const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
   timeframe: z.string().default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
-  strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator", "STC"]).default("MACD").describe("The trading strategy to use."),
+  strategy: z.enum(["SUPER_SIGNAL", "MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator", "STC"]).default("MACD").describe("The trading strategy to use."),
 });
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
 
@@ -141,6 +141,73 @@ const generateTradingSignalFlow = ai.defineFlow(
     const latestAtr = atrResults[latestIndex];
 
     switch (strategy) {
+        case "SUPER_SIGNAL": {
+            if (ohlcv.length < EMA_SLOW_PERIOD) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Super Signal." };
+            }
+
+            const closePrices = ohlcv.map(d => d.close);
+            
+            // 1. Trend Confirmation (EMA Cross)
+            const fastEma = calculateEMA(closePrices, EMA_FAST_PERIOD);
+            const slowEma = calculateEMA(closePrices, EMA_SLOW_PERIOD);
+            const latestFastEma = fastEma[latestIndex];
+            const latestSlowEma = slowEma[latestIndex];
+            if (!latestFastEma || !latestSlowEma) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate EMAs for trend." };
+            }
+            const isUptrend = latestFastEma > latestSlowEma;
+            const isDowntrend = latestFastEma < latestSlowEma;
+
+            // 2. Momentum Confirmation (MACD)
+            const macdResults = calculateMACD(closePrices, MACD_FAST_PERIOD, MACD_SLOW_PERIOD, MACD_SIGNAL_PERIOD);
+            const latestMacd = macdResults[latestIndex];
+            if (!latestMacd) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate MACD for momentum." };
+            }
+            const isMacdBullish = latestMacd.macdLine > latestMacd.signalLine;
+            const isMacdBearish = latestMacd.macdLine < latestMacd.signalLine;
+
+            // 3. Volatility/Trend Confirmation (SuperTrend)
+            const superTrendResults = calculateSuperTrend(ohlcv, SUPERTREND_PERIOD, SUPERTREND_MULTIPLIER);
+            const latestSuperTrend = superTrendResults[latestIndex];
+            if (!latestSuperTrend) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate SuperTrend for confirmation." };
+            }
+            const isSuperTrendBullish = latestSuperTrend.direction === 1;
+            const isSuperTrendBearish = latestSuperTrend.direction === -1;
+            
+            if (!latestAtr) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate ATR for risk management." };
+            }
+
+            // Check for LONG signal
+            if (isUptrend && isMacdBullish && isSuperTrendBullish) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price,
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: `Super Signal: EMA(50)>EMA(200), MACD bullish, and SuperTrend is up.`
+                };
+            }
+
+            // Check for SHORT signal
+            if (isDowntrend && isMacdBearish && isSuperTrendBearish) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: `Super Signal: EMA(50)<EMA(200), MACD bearish, and SuperTrend is down.`
+                };
+            }
+            break;
+        }
         case "STC": {
             const stcResults = calculateSTC(ohlcv, STC_LENGTH, STC_FAST_LENGTH, STC_SLOW_LENGTH);
             const latestStc = stcResults[latestIndex];
@@ -797,7 +864,7 @@ const generateTradingSignalFlow = ai.defineFlow(
 
 // --- Flow to scan all symbols ---
 const AllSignalsInputSchema = z.object({
-    strategy: z.enum(["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator", "STC"]),
+    strategy: z.enum(["SUPER_SIGNAL", "MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator", "STC"]),
 });
 export type AllSignalsInput = z.infer<typeof AllSignalsInputSchema>;
 

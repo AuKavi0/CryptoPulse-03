@@ -26,6 +26,7 @@ type AllSignalsState = {
 };
 
 const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
+    { value: "SUPER_SIGNAL", label: "Super Signal (3x Combo)", description: "A high-conviction signal requiring agreement from three indicators: 2 EMA Cross (trend), MACD (momentum), and SuperTrend (volatility)." },
     { value: "MACD", label: "MACD Crossover", description: "A trend-following momentum indicator that shows the relationship between two moving averages of a security's price." },
     { value: "SUPERTREND", label: "SuperTrend", description: "A trend-following indicator based on Average True Range (ATR) that helps identify the primary trend." },
     { value: "RSI", label: "RSI Crossover", description: "A momentum oscillator that measures the speed and change of price movements. Signal on midline crossover." },
@@ -48,7 +49,7 @@ const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
 export function TradingSignalsSheet() {
     const { toast } = useToast();
     const [allSignals, setAllSignals] = useState<AllSignalsState>({ loading: false, data: null, error: null });
-    const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("MACD");
+    const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("SUPER_SIGNAL");
 
     const handleScanAllSignals = async () => {
         setAllSignals({ loading: true, data: null, error: null });
@@ -146,8 +147,10 @@ export function TradingSignalsSheet() {
                                             </Badge>
                                         </CardTitle>
                                         <CardDescription className={cn(
+                                            "text-sm",
                                             signal.signalType === "LONG" && "text-green-400",
                                             signal.signalType === "SHORT" && "text-red-400",
+                                            signal.signalType !== "NO_SIGNAL" && "text-foreground/80"
                                         )}>{signal.reason}</CardDescription>
                                     </CardHeader>
                                     {signal.signalType !== "NO_SIGNAL" && (
