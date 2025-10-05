@@ -16,7 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Icons } from "@/components/icons";
 import { AlertCircle, ArrowDown, ArrowUp, LineChart, Sparkles, Bot, Bell, Newspaper, Clock, Building2, BarChart, TrendingUp, Search } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { LivePriceList } from './dashboard/live-price-list';
 import { ChartPanel } from './dashboard/chart-panel';
 import { AlertsTab } from './dashboard/alerts-tab';
@@ -465,21 +465,21 @@ export function Dashboard() {
             <div className="flex w-full sm:w-auto items-stretch sm:items-center justify-end gap-2">
                 <TradingSignalsSheet />
 
-                <Sheet onOpenChange={(open) => open && fetchNews()}>
-                    <SheetTrigger asChild>
+                <Dialog onOpenChange={(open) => open && fetchNews()}>
+                    <DialogTrigger asChild>
                         <Button variant="outline" className="aspect-square">
                             <Newspaper className="h-5 w-5" />
                             <span className="sr-only">Open News Feed</span>
                         </Button>
-                    </SheetTrigger>
-                    <SheetContent className="w-full sm:max-w-md">
-                        <SheetHeader>
-                            <SheetTitle>Crypto Intelligence Feed</SheetTitle>
-                            <SheetDescription>
+                    </DialogTrigger>
+                    <DialogContent className="sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>Crypto Intelligence Feed</DialogTitle>
+                            <DialogDescription>
                                 AI-generated news and analysis about potential market-moving events.
-                            </SheetDescription>
-                        </SheetHeader>
-                        <ScrollArea className="h-[calc(100vh-120px)] mt-4 pr-4">
+                            </DialogDescription>
+                        </DialogHeader>
+                        <ScrollArea className="h-[60vh] mt-4 pr-4">
                             {newsFeed.loading ? (
                                 <div className="space-y-6">
                                     {[...Array(3)].map((_, i) => (
@@ -515,8 +515,8 @@ export function Dashboard() {
                                 </div>
                             )}
                         </ScrollArea>
-                    </SheetContent>
-                </Sheet>
+                    </DialogContent>
+                </Dialog>
 
                 <Card className="sm:min-w-[300px] shadow-none">
                     <CardHeader className="p-3">
@@ -708,5 +708,7 @@ export const formatPriceFixed = (price: number | null) => {
     }
     return price.toFixed(2);
 }
+
+    
 
     
