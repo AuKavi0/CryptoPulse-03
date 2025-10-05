@@ -3,25 +3,34 @@
 
 import { useState } from 'react';
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, TrendingUp, Target, ShieldX } from 'lucide-react';
-import { type GenerateTradingSignalOutput, type AllSignalsInput } from '@/ai/flows/generate-trading-signal';
-import { getAllTradingSignals } from '@/app/actions';
+import { Search, TrendingUp, Target, ShieldX, Sparkles } from 'lucide-react';
+import { type AllSignalsInput, type GenerateTradingSignalOutput } from '@/app/actions';
+import { getAllTradingSignals, getSignalAnalysis } from '@/app/actions';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { formatPriceFixed } from '../dashboard';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../ui/accordion';
+import { Skeleton } from '../ui/skeleton';
 
 type Strategy = NonNullable<AllSignalsInput['strategy']>;
 
+type SignalWithAnalysis = GenerateTradingSignalOutput & {
+    analysis?: {
+        loading: boolean;
+        text: string | null;
+    }
+};
+
 type AllSignalsState = {
     loading: boolean;
-    data: GenerateTradingSignalOutput[] | null;
+    data: SignalWithAnalysis[] | null;
     error: string | null;
 };
 
@@ -63,6 +72,45 @@ export function TradingSignalsSheet() {
                 title: "Error Scanning Signals",
                 description: e.message || "Could not scan for trading signals.",
                 variant: "destructive"
+            });
+        }
+    };
+
+    const handleAnalyzeSignal = async (signalIndex: number) => {
+        if (!allSignals.data) return;
+
+        const signalToAnalyze = allSignals.data[signalIndex];
+
+        // Set loading state for this specific signal
+        setAllSignals(prev => {
+            if (!prev.data) return prev;
+            const newData = [...prev.data];
+            newData[signalIndex] = { ...newData[signalIndex], analysis: { loading: true, text: null } };
+            return { ...prev, data: newData };
+        });
+
+        try {
+            const analysisText = await getSignalAnalysis(signalToAnalyze);
+            // Update state with the analysis result
+            setAllSignals(prev => {
+                if (!prev.data) return prev;
+                const newData = [...prev.data];
+                newData[signalIndex] = { ...newData[signalIndex], analysis: { loading: false, text: analysisText } };
+                return { ...prev, data: newData };
+            });
+        } catch (e: any) {
+            console.error("Error getting signal analysis:", e);
+            toast({
+                title: "Analysis Failed",
+                description: "Could not generate AI analysis for this signal.",
+                variant: "destructive"
+            });
+            // Reset analysis state on error
+            setAllSignals(prev => {
+                 if (!prev.data) return prev;
+                const newData = [...prev.data];
+                newData[signalIndex] = { ...newData[signalIndex], analysis: undefined };
+                return { ...prev, data: newData };
             });
         }
     };
@@ -128,8 +176,9 @@ export function TradingSignalsSheet() {
                     ) : allSignals.data ? (
                         allSignals.data.length > 0 ? (
                             <div className="space-y-4">
-                            {allSignals.data.map((signal) => (
-                                <Card key={`${signal.asset}-${signal.signalType}`} className={cn(
+                            {allSignals.data.map((signal, index) => (
+                                <Accordion type="single" collapsible key={`${signal.asset}-${signal.signalType}-${index}`}>
+                                <Card className={cn(
                                     "w-full",
                                     signal.signalType === "LONG" && "bg-green-900/20 border-green-500",
                                     signal.signalType === "SHORT" && "bg-red-900/20 border-red-500",
@@ -172,9 +221,40 @@ export function TradingSignalsSheet() {
                                                      </div>
                                                 </div>
                                             </CardContent>
+                                            <CardFooter className="flex-col items-start gap-2">
+                                                {!signal.analysis?.text && (
+                                                    <Button variant="secondary" size="sm" onClick={() => handleAnalyzeSignal(index)} disabled={signal.analysis?.loading}>
+                                                        {signal.analysis?.loading ? "Analyzing..." : <><Sparkles className="mr-2 h-4 w-4" />Analyze Signal</>}
+                                                    </Button>
+                                                )}
+                                                {signal.analysis && (
+                                                     <AccordionItem value="analysis" className="w-full border-b-0">
+                                                        <AccordionTrigger>
+                                                            <span className="flex items-center text-sm">
+                                                                <Sparkles className="mr-2 h-4 w-4 text-primary" />
+                                                                View AI Analysis
+                                                            </span>
+                                                        </AccordionTrigger>
+                                                        <AccordionContent>
+                                                            {signal.analysis.loading ? (
+                                                                <div className="space-y-2 pt-2">
+                                                                    <Skeleton className="h-4 w-full" />
+                                                                    <Skeleton className="h-4 w-4/5" />
+                                                                    <Skeleton className="h-4 w-full" />
+                                                                </div>
+                                                            ) : (
+                                                                <div className="prose prose-sm dark:prose-invert max-w-none text-foreground/90">
+                                                                    <p>{signal.analysis.text}</p>
+                                                                </div>
+                                                            )}
+                                                        </AccordionContent>
+                                                    </AccordionItem>
+                                                )}
+                                            </CardFooter>
                                         </>
                                     )}
                                 </Card>
+                                </Accordion>
                             ))}
                             </div>
 
