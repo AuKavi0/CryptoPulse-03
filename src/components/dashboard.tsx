@@ -102,6 +102,7 @@ export function Dashboard() {
   const [newsFeed, setNewsFeed] = useState<{ loading: boolean, articles: NewsArticle[] }>({ loading: false, articles: [] });
   const [symbolSearch, setSymbolSearch] = useState("");
   const [priceHistory, setPriceHistory] = useState<Record<string, { time: string; price: number }[]>>({});
+  const [favorites, setFavorites] = useState<string[]>([]);
   
   useEffect(() => {
     setIsClient(true);
@@ -270,8 +271,12 @@ export function Dashboard() {
             });
             setAlerts(parsedAlerts);
         }
+        const savedFavorites = localStorage.getItem('cryptoPulseFavorites');
+        if (savedFavorites) {
+            setFavorites(JSON.parse(savedFavorites));
+        }
     } catch (error) {
-        console.error("Failed to load alerts from localStorage:", error);
+        console.error("Failed to load data from localStorage:", error);
     }
     fetchInitialHistory();
   }, [isClient, fetchInitialHistory]);
@@ -295,6 +300,13 @@ export function Dashboard() {
         }
     }
   }, [alerts, isClient]);
+
+  // Save favorites to localStorage
+  useEffect(() => {
+    if (isClient) {
+        localStorage.setItem('cryptoPulseFavorites', JSON.stringify(favorites));
+    }
+  }, [favorites, isClient]);
 
   // Price fetching via WebSocket
   useEffect(() => {
@@ -388,6 +400,14 @@ export function Dashboard() {
       console.error("Error generating summary:", error);
       setSummary({ loading: false, text: 'Failed to generate summary.' });
     }
+  };
+
+  const handleToggleFavorite = (symbol: string) => {
+    setFavorites(prev => 
+        prev.includes(symbol) 
+            ? prev.filter(s => s !== symbol) 
+            : [...prev, symbol]
+    );
   };
     
   const alertChartData = useMemo(() => {
@@ -529,6 +549,8 @@ export function Dashboard() {
                             symbolSearch={symbolSearch}
                             setSymbolSearch={setSymbolSearch}
                             onSymbolClick={handleSymbolClick}
+                            favorites={favorites}
+                            onToggleFavorite={handleToggleFavorite}
                         />
                     </div>
 
@@ -636,6 +658,7 @@ export function Dashboard() {
                                         <div className="text-center text-sm text-muted-foreground py-4 w-full border rounded-md">
                                             Generate a summary to see it here.
                                         </div>
+
                                     )}
                                 </CardContent>
                             </Card>
@@ -685,3 +708,5 @@ export const formatPriceFixed = (price: number | null) => {
     }
     return price.toFixed(2);
 }
+
+    
