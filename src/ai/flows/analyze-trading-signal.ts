@@ -11,16 +11,12 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import { GenerateTradingSignalOutputSchema } from './generate-trading-signal';
-
-// Schemas for analyze-trading-signal
-export const AnalyzeTradingSignalInputSchema = GenerateTradingSignalOutputSchema;
-export type AnalyzeTradingSignalInput = z.infer<typeof AnalyzeTradingSignalInputSchema>;
-
-export const AnalyzeTradingSignalOutputSchema = z.object({
-  analysis: z.string().describe('A detailed, multi-paragraph analysis of the trading signal, explaining the indicators, potential risks, and market context.'),
-});
-export type AnalyzeTradingSignalOutput = z.infer<typeof AnalyzeTradingSignalOutputSchema>;
+import { 
+    AnalyzeTradingSignalInputSchema, 
+    AnalyzeTradingSignalOutputSchema,
+    type AnalyzeTradingSignalInput,
+    type AnalyzeTradingSignalOutput,
+} from '@/app/lib/schemas';
 
 
 export async function analyzeTradingSignal(input: AnalyzeTradingSignalInput): Promise<AnalyzeTradingSignalOutput> {

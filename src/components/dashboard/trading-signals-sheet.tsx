@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search, TrendingUp, Target, ShieldX, Sparkles } from 'lucide-react';
-import { type AllSignalsInput, type GenerateTradingSignalOutput } from '@/app/actions';
+import { type AllSignalsInput, type GenerateTradingSignalOutput } from '@/app/lib/schemas';
 import { getAllTradingSignals, getSignalAnalysis } from '@/app/actions';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';

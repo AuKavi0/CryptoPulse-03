@@ -1,46 +1,25 @@
 
 "use server";
 
-import { summarizeDailyPriceTrends, type SummarizeDailyPriceTrendsInput } from '@/ai/flows/summarize-daily-price-trends';
-import { generateNewsFeed, type GenerateNewsFeedInput, type GenerateNewsFeedOutput } from '@/ai/flows/generate-news-feed';
+import { summarizeDailyPriceTrends } from '@/ai/flows/summarize-daily-price-trends';
+import { generateNewsFeed, type GenerateNewsFeedOutput } from '@/ai/flows/generate-news-feed';
 import { 
     generateAllTradingSignals, 
     generateTradingSignal,
-    type AllSignalsInput,
-    type AllSignalsOutput,
-    type GenerateTradingSignalInput,
-    type GenerateTradingSignalOutput,
-    AllSignalsInputSchema,
-    AllSignalsOutputSchema,
-    GenerateTradingSignalInputSchema,
-    GenerateTradingSignalOutputSchema,
 } from '@/ai/flows/generate-trading-signal';
 import { 
     analyzeTradingSignal,
-    type AnalyzeTradingSignalInput,
-    type AnalyzeTradingSignalOutput,
-    AnalyzeTradingSignalInputSchema,
-    AnalyzeTradingSignalOutputSchema,
 } from '@/ai/flows/analyze-trading-signal';
 
-// Re-export schemas and types for client-side components
-export type { 
-    GenerateTradingSignalInput,
-    GenerateTradingSignalOutput,
-    AllSignalsInput,
-    AllSignalsOutput,
-    AnalyzeTradingSignalInput,
-    AnalyzeTradingSignalOutput
-};
-
-export {
-    GenerateTradingSignalInputSchema,
-    GenerateTradingSignalOutputSchema,
-    AllSignalsInputSchema,
-    AllSignalsOutputSchema,
-    AnalyzeTradingSignalInputSchema,
-    AnalyzeTradingSignalOutputSchema,
-};
+// Import types directly for function signatures
+import { 
+    type SummarizeDailyPriceTrendsInput,
+    type GenerateNewsFeedInput,
+    type GenerateTradingSignalInput,
+    type GenerateTradingSignalOutput,
+    type AllSignalsInput,
+    type AnalyzeTradingSignalInput
+} from '@/app/lib/schemas';
 
 
 // Server Actions

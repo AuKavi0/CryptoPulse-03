@@ -5,8 +5,6 @@
  * @fileOverview Generates trading signals based on technical indicators.
  * - generateTradingSignal - Analyzes a single symbol for bullish or bearish signals.
  * - generateAllTradingSignals - Analyzes all watched symbols and returns active signals.
- * - GenerateTradingSignalInput - Input for the single-symbol function.
- * - GenerateTradingSignalOutput - Output for the signal generation functions.
  */
 
 import { ai } from '@/ai/genkit';
@@ -14,36 +12,16 @@ import { z } from 'zod';
 import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV, calculateEMA, calculateTSI, calculateStochastic, calculateSSLChannel, calculateDMI, calculateAwesomeOscillator, calculateVWAP, calculateBXTrender, calculateVortex } from '@/lib/technical-analysis';
 import { calculateSTC } from '@/lib/technical-analysis/stc';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
-
-// Schemas for generate-trading-signal
-export const GenerateTradingSignalInputSchema = z.object({
-  symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
-  timeframe: z.string().default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
-  strategy: z.enum(["SUPER_SIGNAL", "MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator", "STC"]).default("MACD").describe("The trading strategy to use."),
-});
-export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
-
-export const GenerateTradingSignalOutputSchema = z.object({
-  signalType: z.enum(["LONG", "SHORT", "NO_SIGNAL"]).describe("The type of signal generated."),
-  asset: z.string().describe("The asset for which the signal was generated."),
-  timeframe: z.string().describe("The timeframe used for analysis."),
-  entry: z.number().nullable().describe("The suggested entry price."),
-  tp1: z.number().nullable().describe("The first take-profit target."),
-  tp2: z.number().nullable().describe("The second take-profit target."),
-  sl: z.number().nullable().describe("The suggested stop-loss price."),
-  reason: z.string().describe("A brief explanation of why the signal was or was not generated.")
-});
-export type GenerateTradingSignalOutput = z.infer<typeof GenerateTradingSignalOutputSchema>;
-
-export const AllSignalsInputSchema = z.object({
-    strategy: z.enum(["SUPER_SIGNAL", "MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator", "STC"]),
-});
-export type AllSignalsInput = z.infer<typeof AllSignalsInputSchema>;
-
-export const AllSignalsOutputSchema = z.object({
-    signals: z.array(GenerateTradingSignalOutputSchema).describe('A list of all active trading signals found.')
-});
-export type AllSignalsOutput = z.infer<typeof AllSignalsOutputSchema>;
+import { 
+    GenerateTradingSignalInputSchema,
+    GenerateTradingSignalOutputSchema,
+    AllSignalsInputSchema,
+    AllSignalsOutputSchema,
+    type GenerateTradingSignalInput,
+    type GenerateTradingSignalOutput,
+    type AllSignalsInput,
+    type AllSignalsOutput,
+} from '@/app/lib/schemas';
 
 
 // --- Configuration ---
@@ -903,5 +881,3 @@ const generateAllTradingSignalsFlow = ai.defineFlow(
     };
   }
 );
-
-    

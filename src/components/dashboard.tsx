@@ -4,7 +4,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { SYMBOLS_TO_WATCH } from "@/lib/constants";
 import { getSummary, getNewsFeed } from "@/app/actions";
-import { type GenerateNewsFeedOutput, type NewsArticle } from '@/ai/flows/generate-news-feed';
+import { type NewsArticle } from '@/app/lib/schemas';
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
