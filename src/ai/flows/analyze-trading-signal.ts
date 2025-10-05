@@ -38,7 +38,7 @@ The signal is for **{{asset}}** on the **{{timeframe}}** timeframe.
 - **Take Profit 2**: {{tp2}}
 - **Stop Loss**: {{sl}}
 
-Your analysis should be a single JSON object with one key: "analysis". The value should be a multi-paragraph string formatted with markdown.
+Your analysis should be a single JSON object with one key: "analysis". The value should be a multi-paragraph string formatted with markdown, starting with a '### Signal Logic' heading.
 
 ### Signal Logic
 Start by clearly explaining what the "{{reason}}" means in simple terms. For example, if it's a 'Bullish MACD crossover', explain that short-term momentum is increasing relative to long-term momentum, suggesting a potential shift in trend.
