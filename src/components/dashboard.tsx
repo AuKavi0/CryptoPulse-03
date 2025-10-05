@@ -558,13 +558,13 @@ export function Dashboard() {
                                 </CardHeader>
                                 <CardContent>
                                     <ScrollArea className="h-[calc(100vh-380px)]">
-                                    {structuredSummaryData && structuredSummaryData.length === 0 ? (
+                                    {structuredSummaryData.length === 0 ? (
                                         <div className="text-center text-muted-foreground py-10 border rounded-md">
                                         {symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts triggered yet."}
                                         </div>
                                     ) : (
                                         <Accordion type="multiple" className="w-full space-y-4">
-                                            {structuredSummaryData && structuredSummaryData.map(({ symbol, count, alerts }) => (
+                                            {structuredSummaryData.map(({ symbol, count, alerts }) => (
                                                 <AccordionItem value={symbol} key={symbol} className="border-b-0">
                                                     <AccordionTrigger
                                                         className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors"
