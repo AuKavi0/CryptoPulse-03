@@ -685,5 +685,3 @@ export const formatPriceFixed = (price: number | null) => {
     }
     return price.toFixed(2);
 }
-
-    
