@@ -243,9 +243,9 @@ export function TradingSignalsSheet() {
                                                                     <Skeleton className="h-4 w-full" />
                                                                 </div>
                                                             ) : (
-                                                                <div className="prose prose-sm dark:prose-invert max-w-none text-foreground/90">
-                                                                    <p>{signal.analysis.text}</p>
-                                                                </div>
+                                                                <div className="prose prose-sm dark:prose-invert max-w-none text-foreground/90"
+                                                                    dangerouslySetInnerHTML={{ __html: signal.analysis.text?.replace(/\n/g, '<br />') || '' }}
+                                                                />
                                                             )}
                                                         </AccordionContent>
                                                     </AccordionItem>
