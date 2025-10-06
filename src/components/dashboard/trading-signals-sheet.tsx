@@ -13,7 +13,7 @@ import { type GenerateTradingSignalInput, type GenerateTradingSignalOutput } fro
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { formatPriceFixed, type SignalState, type AnalysisState, type SignalWithAnalysis } from '../dashboard';
-import { Tooltip, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Skeleton } from '../ui/skeleton';
 import { Combobox } from '../ui/combobox';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
