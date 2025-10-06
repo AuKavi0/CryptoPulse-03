@@ -19,8 +19,9 @@ import {
 } from '@/app/lib/schemas';
 
 
-export async function analyzeTradingSignal(input: AnalyzeTradingSignalInput): Promise<AnalyzeTradingSignalOutput> {
-  return analyzeTradingSignalFlow(input);
+export async function analyzeTradingSignal(input: AnalyzeTradingSignalInput): Promise<string> {
+  const result = await analyzeTradingSignalFlow(input);
+  return result.analysis;
 }
 
 

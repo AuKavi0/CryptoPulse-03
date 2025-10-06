@@ -41,6 +41,7 @@ type AnalysisState = {
 type View = 'list' | 'analysis';
 
 const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
+    { value: "ULTRA_SIGNAL", label: "Ultra Signal (17x Combo)", description: "A high-conviction signal requiring a >70% consensus from all 17 available indicators. The ultimate confirmation signal." },
     { value: "SUPER_SIGNAL", label: "Super Signal (3x Combo)", description: "A high-conviction signal requiring agreement from three indicators: 2 EMA Cross (trend), MACD (momentum), and SuperTrend (volatility)." },
     { value: "MACD", label: "MACD Crossover", description: "A trend-following momentum indicator that shows the relationship between two moving averages of a security's price." },
     { value: "SUPERTREND", label: "SuperTrend", description: "A trend-following indicator based on Average True Range (ATR) that helps identify the primary trend." },
@@ -76,7 +77,7 @@ const TIMEFRAMES: { value: Timeframe, label: string }[] = [
 export function TradingSignalsSheet() {
     const { toast } = useToast();
     const [allSignals, setAllSignals] = useState<AllSignalsState>({ loading: false, data: null, error: null });
-    const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("SUPER_SIGNAL");
+    const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("ULTRA_SIGNAL");
     const [selectedTimeframe, setSelectedTimeframe] = useState<Timeframe>("1h");
     const [currentView, setCurrentView] = useState<View>('list');
     const [analysisState, setAnalysisState] = useState<AnalysisState>({ signal: null, analysisText: null, loading: false });
@@ -116,7 +117,7 @@ export function TradingSignalsSheet() {
 
         try {
             const analysisResult = await getSignalAnalysis(signalToAnalyze);
-            const analysisText = analysisResult.analysis;
+            const analysisText = analysisResult;
             
             setAllSignals(prev => {
                 if (!prev.data) return prev;

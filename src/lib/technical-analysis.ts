@@ -15,16 +15,26 @@ export function calculateEMA(data: number[], period: number): (number | null)[] 
     const k = 2 / (period + 1);
     const emaArray: (number | null)[] = Array(data.length).fill(null);
     
+    // Find the first valid data point to start the calculation
+    const firstValidIndex = data.findIndex(d => d !== null);
+    if (firstValidIndex === -1 || data.length < firstValidIndex + period) {
+        return emaArray;
+    }
+
     let sum = 0;
-    for (let i = 0; i < period; i++) {
+    for (let i = firstValidIndex; i < firstValidIndex + period; i++) {
         sum += data[i];
     }
-    emaArray[period - 1] = sum / period;
+    emaArray[firstValidIndex + period - 1] = sum / period;
 
-    for (let i = period; i < data.length; i++) {
+    for (let i = firstValidIndex + period; i < data.length; i++) {
         const prevEma = emaArray[i - 1];
         if (prevEma !== null) {
             emaArray[i] = (data[i] * k) + (prevEma * (1 - k));
+        } else {
+             // If we hit another null/gap, we might need to reset or handle it.
+             // For now, we just propagate null. A more robust solution might re-initialize the SMA.
+            emaArray[i] = null;
         }
     }
     return emaArray;
@@ -50,21 +60,34 @@ export function calculateMACD(data: number[], fastPeriod: number, slowPeriod: nu
     }
     
     const validMacdLines = macdLine.filter(v => v !== null) as number[];
+    if (validMacdLines.length === 0) {
+        return Array(data.length).fill(null);
+    }
     const signalEma = calculateEMA(validMacdLines, signalPeriod);
     
     const results: (MACDResult | null)[] = Array(data.length).fill(null);
-    let signalIndex = 0;
+
+    // Align signal line back to the original macdLine array
+    const alignedSignalLine: (number | null)[] = Array(macdLine.length).fill(null);
+    let validIndex = 0;
+    for (let i = 0; i < macdLine.length; i++) {
+        if (macdLine[i] !== null) {
+            if (validIndex < signalEma.length) {
+                alignedSignalLine[i] = signalEma[validIndex];
+            }
+            validIndex++;
+        }
+    }
+    
     for (let i = 0; i < data.length; i++) {
-        if (macdLine[i] !== null && i >= (slowPeriod-1)) {
-             const signal = signalEma[signalIndex];
-             if (signal !== null && signal !== undefined) {
-                results[i] = {
-                    macdLine: macdLine[i]!,
-                    signalLine: signal,
-                    histogram: macdLine[i]! - signal,
-                };
-             }
-             signalIndex++;
+        const ml = macdLine[i];
+        const sl = alignedSignalLine[i];
+        if (ml !== null && sl !== null) {
+            results[i] = {
+                macdLine: ml,
+                signalLine: sl,
+                histogram: ml - sl,
+            };
         }
     }
     return results;
@@ -79,16 +102,21 @@ export function calculateRSI(data: number[], period: number): (number | null)[] 
     let avgLoss = 0;
 
     // Calculate initial average gain and loss
+    let initialChanges = 0;
     for (let i = 1; i <= period; i++) {
         const change = data[i] - data[i-1];
+        if (isNaN(change)) continue; // Skip if data is invalid
+        initialChanges++;
         if (change > 0) {
             avgGain += change;
         } else {
             avgLoss -= change;
         }
     }
-    avgGain /= period;
-    avgLoss /= period;
+    if (initialChanges === 0) return rsiArray;
+
+    avgGain /= initialChanges;
+    avgLoss /= initialChanges;
     
     // Calculate first RSI
     if (avgLoss === 0) {
@@ -102,6 +130,10 @@ export function calculateRSI(data: number[], period: number): (number | null)[] 
     // Calculate subsequent RSIs
     for (let i = period + 1; i < data.length; i++) {
         const change = data[i] - data[i-1];
+        if (isNaN(change)) {
+             rsiArray[i] = rsiArray[i-1]; // carry forward on bad data
+             continue;
+        };
         let gain = 0;
         let loss = 0;
         
@@ -132,7 +164,7 @@ export function calculateROC(data: number[], period: number): (number | null)[] 
     const rocArray: (number | null)[] = Array(data.length).fill(null);
     for (let i = period; i < data.length; i++) {
         const prevPrice = data[i - period];
-        if (prevPrice !== 0) {
+        if (prevPrice !== 0 && prevPrice !== null && data[i] !== null) {
             rocArray[i] = ((data[i] - prevPrice) / prevPrice) * 100;
         } else {
             rocArray[i] = 0;
@@ -207,7 +239,6 @@ export function calculateSuperTrend(data: OHLCV[], atrPeriod: number, multiplier
 
     let finalUpperBand = 0;
     let finalLowerBand = 0;
-    let superTrend = 0;
     let direction = 1;
 
     for (let i = atrPeriod; i < data.length; i++) {
@@ -216,84 +247,84 @@ export function calculateSuperTrend(data: OHLCV[], atrPeriod: number, multiplier
         const close = data[i].close;
         const prevClose = data[i - 1].close;
         const currentAtr = atrResults[i];
+        const prevResult = results[i - 1];
 
         if (currentAtr === null) {
+            results[i] = prevResult; // Carry forward if ATR is null
             continue;
         }
 
-        const basicUpperBand = (high + low) / 2 + multiplier * currentAtr;
-        const basicLowerBand = (high + low) / 2 - multiplier * currentAtr;
+        let basicUpperBand = (high + low) / 2 + multiplier * currentAtr;
+        let basicLowerBand = (high + low) / 2 - multiplier * currentAtr;
         
         if (i === atrPeriod) {
              finalUpperBand = basicUpperBand;
              finalLowerBand = basicLowerBand;
-        } else {
-            const prevFinalUpperBand = results[i-1]?.direction === -1 ? results[i-1]?.superTrend : finalUpperBand;
-            const prevFinalLowerBand = results[i-1]?.direction === 1 ? results[i-1]?.superTrend : finalLowerBand;
-            finalUpperBand = (basicUpperBand < prevFinalUpperBand || prevClose > prevFinalUpperBand) ? basicUpperBand : prevFinalUpperBand;
-            finalLowerBand = (basicLowerBand > prevFinalLowerBand || prevClose < prevFinalLowerBand) ? basicLowerBand : prevFinalLowerBand;
+        } else if (prevResult) {
+            finalUpperBand = (basicUpperBand < prevResult.superTrend || prevClose > prevResult.superTrend) ? basicUpperBand : finalUpperBand;
+            finalLowerBand = (basicLowerBand > prevResult.superTrend || prevClose < prevResult.superTrend) ? basicLowerBand : finalLowerBand;
         }
 
-        const prevSuperTrend = superTrend;
-        
-        if (prevSuperTrend === finalUpperBand) {
-            direction = close > finalUpperBand ? 1 : -1;
+        const prevDirection = prevResult ? prevResult.direction : direction;
+
+        if (close > finalUpperBand) {
+            direction = 1;
+        } else if (close < finalLowerBand) {
+            direction = -1;
         } else {
-             direction = close < finalLowerBand ? -1 : 1;
+            direction = prevDirection;
         }
         
-        superTrend = direction === 1 ? finalLowerBand : finalUpperBand;
+        const superTrend = direction === 1 ? finalLowerBand : finalUpperBand;
         
         results[i] = { superTrend, direction };
     }
     return results;
 }
 
-export function calculateSAR(data: OHLCV[], start: number, increment: number, max: number): number[] {
-    const result: number[] = new Array(data.length).fill(0);
-    if (data.length === 0) return result;
+export function calculateSAR(data: OHLCV[], start: number, increment: number, max: number): (number|null)[] {
+    const result: (number|null)[] = new Array(data.length).fill(null);
+    if (data.length < 2) return result;
 
-    let isUptrend = true;
-    let accelerationFactor = start;
-    let extremePoint = data[0].high;
-    let sar = data[0].low;
+    let isUptrend = data[1].close > data[0].close;
+    let af = start;
+    let ep = isUptrend ? data[0].high : data[0].low;
+    let sar = isUptrend ? data[0].low : data[0].high;
+    
+    result[1] = sar;
 
-    result[0] = sar;
-
-    for (let i = 1; i < data.length; i++) {
+    for (let i = 2; i < data.length; i++) {
         const prevSar = sar;
-        const prevExtremePoint = extremePoint;
+        const prevEp = ep;
         const prevIsUptrend = isUptrend;
 
         if (isUptrend) {
-            sar = prevSar + accelerationFactor * (prevExtremePoint - prevSar);
-            if (data[i].low < sar) {
-                isUptrend = false;
-                sar = prevExtremePoint;
-                extremePoint = data[i].low;
-                accelerationFactor = start;
-            } else {
-                if (data[i].high > prevExtremePoint) {
-                    extremePoint = data[i].high;
-                    accelerationFactor = Math.min(max, accelerationFactor + increment);
-                }
-                sar = Math.min(sar, data[i-1].low, i > 1 ? data[i-2].low : data[i-1].low);
-            }
+            sar = prevSar + af * (prevEp - prevSar);
         } else { // Downtrend
-            sar = prevSar - accelerationFactor * (prevSar - prevExtremePoint);
-             if (data[i].high > sar) {
-                isUptrend = true;
-                sar = prevExtremePoint;
-                extremePoint = data[i].high;
-                accelerationFactor = start;
-            } else {
-                if (data[i].low < prevExtremePoint) {
-                    extremePoint = data[i].low;
-                    accelerationFactor = Math.min(max, accelerationFactor + increment);
-                }
-                sar = Math.max(sar, data[i-1].high, i > 1 ? data[i-2].high : data[i-1].high);
+            sar = prevSar - af * (prevSar - prevEp);
+        }
+
+        // Reversal
+        if ((isUptrend && data[i].low < sar) || (!isUptrend && data[i].high > sar)) {
+            isUptrend = !isUptrend;
+            sar = prevEp;
+            af = start;
+            ep = isUptrend ? data[i].high : data[i].low;
+        } else {
+            // Update Extreme Point and Acceleration Factor
+            if ((isUptrend && data[i].high > prevEp) || (!isUptrend && data[i].low < prevEp)) {
+                ep = isUptrend ? data[i].high : data[i].low;
+                af = Math.min(max, af + increment);
             }
         }
+        
+        // Ensure SAR doesn't go through the previous two periods' prices
+        if (isUptrend) {
+            sar = Math.min(sar, data[i - 1].low, data[i - 2].low);
+        } else {
+            sar = Math.max(sar, data[i - 1].high, data[i - 2].high);
+        }
+
         result[i] = sar;
     }
     return result;
@@ -306,17 +337,17 @@ export type ChandelierExitResult = {
     direction: number; // 1 for long, -1 for short
 };
 
-export function calculateChandelierExit(data: OHLCV[], period: number, multiplier: number): ChandelierExitResult[] {
+export function calculateChandelierExit(data: OHLCV[], period: number, multiplier: number): (ChandelierExitResult|null)[] {
     const atr = calculateATR(data, period);
-    const results: ChandelierExitResult[] = [];
+    const results: (ChandelierExitResult|null)[] = Array(data.length).fill(null);
 
     let longStop = 0;
     let shortStop = 0;
     let direction = 1;
 
     for (let i = 0; i < data.length; i++) {
-        if (atr[i] === null) {
-            results.push({ longStop: 0, shortStop: 0, direction: 1 });
+        if (i < period - 1 || atr[i] === null) {
+            results.push(null);
             continue;
         }
 
@@ -325,26 +356,27 @@ export function calculateChandelierExit(data: OHLCV[], period: number, multiplie
 
         const currentLongStop = highestHigh - atr[i]! * multiplier;
         const currentShortStop = lowestLow + atr[i]! * multiplier;
+        const prevResult = results[i-1];
 
-        if (i > 0) {
-            longStop = data[i].close > results[i-1].longStop ? Math.max(currentLongStop, results[i-1].longStop) : currentLongStop;
-            shortStop = data[i].close < results[i-1].shortStop ? Math.min(currentShortStop, results[i-1].shortStop) : currentShortStop;
+        if (prevResult) {
+            longStop = data[i].close > prevResult.longStop ? Math.max(currentLongStop, prevResult.longStop) : currentLongStop;
+            shortStop = data[i].close < prevResult.shortStop ? Math.min(currentShortStop, prevResult.shortStop) : currentShortStop;
         } else {
             longStop = currentLongStop;
             shortStop = currentShortStop;
         }
         
-        const prevDirection = i > 0 ? results[i-1].direction : 1;
+        const prevDirection = prevResult ? prevResult.direction : 1;
         
-        if (data[i].close > (i > 0 ? results[i-1].shortStop : shortStop)) {
+        if (data[i].close > (prevResult ? prevResult.shortStop : shortStop)) {
             direction = 1;
-        } else if (data[i].close < (i > 0 ? results[i-1].longStop : longStop)) {
+        } else if (data[i].close < (prevResult ? prevResult.longStop : longStop)) {
             direction = -1;
         } else {
             direction = prevDirection;
         }
 
-        results.push({ longStop, shortStop, direction });
+        results[i] = { longStop, shortStop, direction };
     }
 
     return results;
@@ -361,10 +393,10 @@ export function calculateTSI(data: number[], long: number, short: number, signal
     const pc = data.map((d, i) => i > 0 ? d - data[i-1] : 0);
     const absPc = pc.map(p => Math.abs(p));
 
-    const doubleSmooth = (src: number[], l: number, s: number) => {
-        const firstEma = calculateEMA(src, l);
-        const secondEmaInput = firstEma.map(v => v === null ? 0 : v); 
-        return calculateEMA(secondEmaInput, s);
+    const doubleSmooth = (src: (number|null)[], l: number, s: number) => {
+        const firstEma = calculateEMA(src.map(v=> v ?? 0), l);
+        const secondEma = calculateEMA(firstEma.map(v => v ?? 0), s);
+        return secondEma;
     }
     
     const doubleSmoothedPc = doubleSmooth(pc, long, short);
@@ -382,22 +414,20 @@ export function calculateTSI(data: number[], long: number, short: number, signal
     }
 
     const validTsiValues = tsiLine.filter(v => v !== null) as number[];
+    if (validTsiValues.length === 0) {
+        return Array(data.length).fill(null);
+    }
     const signalEma = calculateEMA(validTsiValues, signal);
-    
+
     const results: (TSIResult | null)[] = Array(data.length).fill(null);
-    let signalIndex = 0;
+    let validIndex = 0;
     for (let i = 0; i < data.length; i++) {
         if (tsiLine[i] !== null) {
-            // Find the correct index in signalEma
-            // This is tricky because `validTsiValues` is shorter than `tsiLine`.
-            // Let's count how many non-null values we've seen up to `i`.
-            const validCount = tsiLine.slice(0, i + 1).filter(v => v !== null).length;
-            if (validCount > 0) {
-                const currentSignal = signalEma[validCount - 1];
-                 if (currentSignal !== null && currentSignal !== undefined) {
-                    results[i] = { tsi: tsiLine[i]!, signal: currentSignal };
-                }
-            }
+             const currentSignal = signalEma[validIndex];
+             if (currentSignal !== null && currentSignal !== undefined) {
+                results[i] = { tsi: tsiLine[i]!, signal: currentSignal };
+             }
+             validIndex++;
         }
     }
     return results;
@@ -429,23 +459,37 @@ export function calculateStochastic(data: OHLCV[], period: number, smoothK: numb
     }
 
     const validStochK = stochK.filter(v => v !== null) as number[];
+    if (validStochK.length === 0) return Array(data.length).fill(null);
+
     const kLineEma = calculateEMA(validStochK, smoothK);
     const dLineEma = calculateEMA(kLineEma.filter(v => v !== null) as number[], smoothD);
 
-    const results: (StochasticResult | null)[] = Array(data.length).fill(null);
-    let kIndex = 0;
-    let dIndex = 0;
-    for(let i = 0; i < data.length; i++) {
+    // Align kLine
+    const alignedKLine: (number|null)[] = Array(data.length).fill(null);
+    let kValidIndex = 0;
+    for(let i = 0; i < stochK.length; i++) {
         if (stochK[i] !== null) {
-            const k = kLineEma[kIndex];
-            if (k !== null) {
-                 const d = dLineEma[dIndex];
-                 if(d !== null && d !== undefined) {
-                    results[i] = {k, d};
-                    dIndex++;
-                 }
-            }
-            kIndex++;
+            alignedKLine[i] = kLineEma[kValidIndex];
+            kValidIndex++;
+        }
+    }
+
+    // Align dLine
+    const alignedDLine: (number|null)[] = Array(data.length).fill(null);
+    let dValidIndex = 0;
+    for(let i=0; i < alignedKLine.length; i++) {
+        if (alignedKLine[i] !== null) {
+            alignedDLine[i] = dLineEma[dValidIndex];
+            dValidIndex++;
+        }
+    }
+
+    const results: (StochasticResult | null)[] = [];
+    for(let i = 0; i < data.length; i++) {
+        if (alignedKLine[i] !== null && alignedDLine[i] !== null) {
+            results.push({ k: alignedKLine[i]!, d: alignedDLine[i]! });
+        } else {
+            results.push(null);
         }
     }
     
@@ -511,10 +555,15 @@ export function calculateDMI(data: OHLCV[], period: number, adxSmoothing: number
     }
 
     const sm = (arr: number[], len: number) => {
-        const s = Array(arr.length).fill(0);
-        s[len - 1] = arr.slice(0, len).reduce((a, b) => a + b, 0);
+        const s = Array(arr.length).fill(null);
+        let sum = 0;
+        for(let i=0; i<len; i++) sum += arr[i];
+        s[len-1] = sum;
+
         for (let i = len; i < arr.length; i++) {
-            s[i] = s[i-1] - s[i-1]/len + arr[i];
+            if (s[i-1] !== null) {
+                s[i] = s[i-1] - (s[i-1]/len) + arr[i];
+            }
         }
         return s;
     }
@@ -524,7 +573,7 @@ export function calculateDMI(data: OHLCV[], period: number, adxSmoothing: number
     const ndmS = sm(ndmA, period);
 
     for (let i = period - 1; i < data.length; i++) {
-        if(trS[i] !== 0){
+        if(trS[i] !== 0 && trS[i] !== null){
             pdiA[i] = 100 * (pdmS[i] / trS[i]);
             ndiA[i] = 100 * (ndmS[i] / trS[i]);
         }
@@ -536,7 +585,9 @@ export function calculateDMI(data: OHLCV[], period: number, adxSmoothing: number
     const adxS = sm(dxA, adxSmoothing);
 
     for (let i = period + adxSmoothing - 2; i < data.length; i++) {
-        results[i] = { pdi: pdiA[i], ndi: ndiA[i], adx: adxS[i] };
+        if (pdiA[i] !== null && ndiA[i] !== null && adxS[i] !== null) {
+             results[i] = { pdi: pdiA[i], ndi: ndiA[i], adx: adxS[i] };
+        }
     }
     
     return results;
@@ -629,56 +680,51 @@ export function calculateBXTrender(data: OHLCV[]): (BXTrenderResult | null)[] {
     const ema_long1 = calculateEMA(closePrices, long_l1);
     const ema_long2 = calculateEMA(closePrices, long_l2);
 
-    const diff_short = ema_short1.map((v, i) => (v !== null && ema_short2[i] !== null) ? v - ema_short2[i]! : null).filter(v => v !== null) as number[];
-    const diff_long = ema_long1.map((v, i) => (v !== null && ema_long2[i] !== null) ? v - ema_long2[i]! : null).filter(v => v !== null) as number[];
+    const diff_short = ema_short1.map((v, i) => (v !== null && ema_short2[i] !== null) ? v - ema_short2[i]! : null);
+    const diff_long = ema_long1.map((v, i) => (v !== null && ema_long2[i] !== null) ? v - ema_long2[i]! : null);
 
-    const rsi_short = calculateRSI(diff_short, short_l3);
-    const rsi_long = calculateRSI(diff_long, long_l2);
+    const rsi_short = calculateRSI(diff_short.map(v=>v??0), short_l3);
+    const rsi_long = calculateRSI(diff_long.map(v=>v??0), long_l2);
 
     const shortTermXtrender = rsi_short.map(v => v !== null ? v - 50 : null);
     const longTermXtrender = rsi_long.map(v => v !== null ? v - 50 : null);
 
     const maShortTermXtrender = calculateT3(shortTermXtrender.filter(v => v !== null) as number[], t3_period);
 
-    const results: (BXTrenderResult | null)[] = [];
+    const results: (BXTrenderResult | null)[] = Array(data.length).fill(null);
+
+    // This alignment is tricky. We'll approximate by padding with nulls at the start.
+    const align = (source: (number|null)[], targetLength: number) => {
+        const aligned = Array(targetLength).fill(null);
+        const offset = targetLength - source.length;
+        for(let i=0; i<source.length; i++){
+            if(offset + i >= 0) {
+                aligned[offset + i] = source[i];
+            }
+        }
+        return aligned;
+    }
+
+    const alignedSTX = align(shortTermXtrender, data.length);
+    const alignedLTX = align(longTermXtrender, data.length);
+    const alignedMASTX = align(maShortTermXtrender, data.length);
+
+
     for (let i = 0; i < data.length; i++) {
-        // This alignment is tricky. We'll approximate by padding with nulls at the start.
-        const stx = i >= data.length - shortTermXtrender.length ? shortTermXtrender[i - (data.length - shortTermXtrender.length)] : null;
-        const ltx = i >= data.length - longTermXtrender.length ? longTermXtrender[i - (data.length - longTermXtrender.length)] : null;
-        const ma_stx = i >= data.length - maShortTermXtrender.length ? maShortTermXtrender[i - (data.length - maShortTermXtrender.length)] : null;
-        
+        const stx = alignedSTX[i];
+        const ltx = alignedLTX[i];
+        const ma_stx = alignedMASTX[i];
+
         if (stx !== null && ltx !== null && ma_stx !== null) {
-            results.push({
+            results[i] = {
                 shortTermXtrender: stx,
                 longTermXtrender: ltx,
                 maShortTermXtrender: ma_stx
-            });
-        } else {
-            results.push(null);
+            };
         }
     }
     
-    // The above loop is complex to align, let's pad the start of the final array instead.
-    // The number of nulls needed depends on the longest period used in the calculations.
-    // A simpler approach is to pad the results to match the original data length.
-    const finalResults: (BXTrenderResult | null)[] = Array(data.length).fill(null);
-    let resultIndex = 0;
-    for (let i = 0; i < data.length && resultIndex < results.length; i++) {
-      if (results[i] !== null) {
-        finalResults[i] = results[i];
-        resultIndex++;
-      }
-    }
-     // Re-aligning the results at the end
-    const alignedResults: (BXTrenderResult | null)[] = Array(data.length).fill(null);
-    const validResults = results.filter(r => r !== null) as BXTrenderResult[];
-    const offset = data.length - validResults.length;
-    for (let i = 0; i < validResults.length; i++) {
-        alignedResults[i + offset] = validResults[i];
-    }
-
-
-    return alignedResults;
+    return results;
 }
 
 export type VortexResult = {
@@ -690,9 +736,9 @@ export function calculateVortex(data: OHLCV[], period: number): (VortexResult | 
     if (data.length < period) return Array(data.length).fill(null);
 
     const results: (VortexResult | null)[] = Array(data.length).fill(null);
-    const trueRange: number[] = [];
-    const vortexMovementPlus: number[] = [];
-    const vortexMovementMinus: number[] = [];
+    const trueRange: number[] = [0];
+    const vortexMovementPlus: number[] = [0];
+    const vortexMovementMinus: number[] = [0];
 
     for (let i = 1; i < data.length; i++) {
         const high = data[i].high;
@@ -708,12 +754,7 @@ export function calculateVortex(data: OHLCV[], period: number): (VortexResult | 
         vortexMovementMinus.push(Math.abs(low - prevHigh));
     }
     
-    // The arrays are one element shorter, so we prepend a 0 to align.
-    trueRange.unshift(0);
-    vortexMovementPlus.unshift(0);
-    vortexMovementMinus.unshift(0);
-
-    for (let i = period; i < data.length; i++) {
+    for (let i = period -1; i < data.length; i++) {
         let sumTR = 0;
         let sumVMPlus = 0;
         let sumVMMinus = 0;
