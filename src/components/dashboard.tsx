@@ -104,6 +104,9 @@ export function Dashboard() {
   const [symbolSearch, setSymbolSearch] = useState("");
   const [priceHistory, setPriceHistory] = useState<Record<string, { time: string; price: number }[]>>({});
   const [favorites, setFavorites] = useState<string[]>([]);
+  
+  // Refs for accurate alert checking
+  const latestPricesRef = useRef<Record<string, number>>({});
   const intervalPricesRef = useRef<Record<string, number>>({});
   
   useEffect(() => {
@@ -142,9 +145,15 @@ export function Dashboard() {
             const symbol = ticker.s + '.P';
             if (SYMBOLS_TO_WATCH.includes(symbol)) {
                 const newPrice = parseFloat(ticker.c);
+
+                // Update the ref with the absolute latest price
+                latestPricesRef.current[symbol] = newPrice;
+                
+                // Initialize interval ref if it doesn't exist for this symbol
                 if (!intervalPricesRef.current[symbol]) {
                     intervalPricesRef.current[symbol] = newPrice;
                 }
+
                 const oldPriceData = prevPrices[symbol];
                 const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
 
@@ -191,33 +200,29 @@ export function Dashboard() {
       });
 
       const newGeneratedAlerts: { symbol: string; alert: Alert }[] = [];
-      const currentPrices = intervalPricesRef.current;
       
-      setPrices(prevPrices => {
-          for (const symbol in prevPrices) {
-              const priceData = prevPrices[symbol];
-              const intervalStartPrice = currentPrices[symbol];
+      for (const symbol in latestPricesRef.current) {
+          const currentPrice = latestPricesRef.current[symbol];
+          const intervalStartPrice = intervalPricesRef.current[symbol];
 
-              if (priceData && intervalStartPrice && priceData.current !== intervalStartPrice) {
-                  const priceChange = ((priceData.current - intervalStartPrice) / intervalStartPrice) * 100;
-                  
-                  if (Math.abs(priceChange) >= threshold) {
-                      const newAlert: Alert = {
-                          id: `${symbol}_${new Date().toISOString()}_${Math.random()}`,
-                          symbol,
-                          percent: priceChange,
-                          old: intervalStartPrice,
-                          new: priceData.current,
-                          time: currentTime,
-                      };
-                      newGeneratedAlerts.push({ symbol, alert: newAlert });
-                  }
+          if (currentPrice && intervalStartPrice && currentPrice !== intervalStartPrice) {
+              const priceChange = ((currentPrice - intervalStartPrice) / intervalStartPrice) * 100;
+              
+              if (Math.abs(priceChange) >= threshold) {
+                  const newAlert: Alert = {
+                      id: `${symbol}_${new Date().toISOString()}_${Math.random()}`,
+                      symbol,
+                      percent: priceChange,
+                      old: intervalStartPrice,
+                      new: currentPrice,
+                      time: currentTime,
+                  };
+                  newGeneratedAlerts.push({ symbol, alert: newAlert });
               }
-              // ALWAYS update the reference price for the next interval
-              intervalPricesRef.current[symbol] = priceData.current;
           }
-          return prevPrices;
-      });
+          // ALWAYS update the reference price for the next interval
+          intervalPricesRef.current[symbol] = currentPrice;
+      }
 
       if (newGeneratedAlerts.length > 0) {
           setAlerts(prevAlerts => {
@@ -226,7 +231,7 @@ export function Dashboard() {
                   if (!updatedAlerts[symbol]) {
                       updatedAlerts[symbol] = [];
                   }
-                  // Prevent adding an identical alert (same old and new price)
+                  // Prevent adding an identical alert
                   const lastAlert = updatedAlerts[symbol][0];
                   if (!lastAlert || lastAlert.old !== alert.old || lastAlert.new !== alert.new) {
                       updatedAlerts[symbol].unshift(alert);
@@ -739,3 +744,4 @@ export const formatPriceFixed = (price: number | null) => {
     
 
     
+
