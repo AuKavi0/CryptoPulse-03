@@ -248,38 +248,28 @@ export function Dashboard() {
     setActiveView('alerts');
   }, []);
 
-  const processPriceData = useCallback((data: MiniTicker[]) => {
+  const processPriceData = useCallback((data: MiniTicker) => {
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const symbol = data.s + '.P';
+    if (!SYMBOLS_TO_WATCH.includes(symbol)) return;
+
+    const newPrice = parseFloat(data.c);
+
     setPrices(prevPrices => {
-      const nextPrices = { ...prevPrices };
-      for (const ticker of data) {
-        const symbol = ticker.s + '.P';
-        if (!SYMBOLS_TO_WATCH.includes(symbol)) continue;
-
-        const newPrice = parseFloat(ticker.c);
-        const oldPrice = prevPrices[symbol]?.current ?? newPrice;
-
-        if (oldPrice !== newPrice) {
-          const change = ((newPrice - oldPrice) / oldPrice) * 100;
-          nextPrices[symbol] = { current: newPrice, change, previous: oldPrice };
-        } else if (!prevPrices[symbol]) {
-          nextPrices[symbol] = { current: newPrice, change: 0, previous: newPrice };
-        }
-      }
-      return nextPrices;
+      const oldPrice = prevPrices[symbol]?.current ?? newPrice;
+      const change = ((newPrice - oldPrice) / oldPrice) * 100;
+      return {
+          ...prevPrices,
+          [symbol]: { current: newPrice, change, previous: oldPrice }
+      };
     });
 
     setPriceHistory(prevHistory => {
         const nextHistory = { ...prevHistory };
-        for (const ticker of data) {
-            const symbol = ticker.s + '.P';
-            if (!SYMBOLS_TO_WATCH.includes(symbol)) continue;
-            const newPrice = parseFloat(ticker.c);
-            if (!nextHistory[symbol]) nextHistory[symbol] = [];
-            nextHistory[symbol].push({ time: currentTime, price: newPrice });
-            if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
-                nextHistory[symbol].shift();
-            }
+        if (!nextHistory[symbol]) nextHistory[symbol] = [];
+        nextHistory[symbol].push({ time: currentTime, price: newPrice });
+        if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
+            nextHistory[symbol].shift();
         }
         return nextHistory;
     });
@@ -352,6 +342,7 @@ export function Dashboard() {
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
+    const initialPrices: Record<string, PriceData> = {};
     for (let i = 0; i < SYMBOLS_TO_WATCH.length; i += HISTORY_FETCH_BATCH_SIZE) {
         const batch = SYMBOLS_TO_WATCH.slice(i, i + HISTORY_FETCH_BATCH_SIZE);
         const results = await Promise.all(batch.map(async (symbol) => {
@@ -360,11 +351,20 @@ export function Dashboard() {
                 const response = await fetch(`/api/binance/fapi/v1/klines?symbol=${apiSymbol}&interval=1m&limit=60`);
                 if (!response.ok) return null;
                 const data: BinanceKlinesResponse = await response.json();
-                return { symbol, data: data.map(d => ({ time: new Date(d[0] as number).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }), price: Number(d[4]) })) };
+                const historyData = data.map(d => ({ time: new Date(d[0] as number).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }), price: Number(d[4]) }));
+                const currentPrice = historyData.length > 0 ? historyData[historyData.length - 1].price : 0;
+                return { symbol, historyData, currentPrice };
             } catch (error) { return null; }
         }));
-        results.forEach(result => { if (result) initialHistory[result.symbol] = result.data; });
+        results.forEach(result => { 
+            if (result) {
+                initialHistory[result.symbol] = result.historyData;
+                initialPrices[result.symbol] = { current: result.currentPrice, change: 0, previous: result.currentPrice };
+                previousPricesRef.current[result.symbol] = result.currentPrice;
+            }
+        });
         setPriceHistory(prev => ({...prev, ...initialHistory}));
+        setPrices(prev => ({...prev, ...initialPrices}));
     }
   }, []);
 
@@ -389,7 +389,6 @@ export function Dashboard() {
   useEffect(() => {
     if (!isClient) return;
 
-    // Create the stream URL
     const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@miniTicker`).join('/');
     const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
 
@@ -397,9 +396,7 @@ export function Dashboard() {
 
     ws.onmessage = (event) => {
         const message: MiniTickerStream = JSON.parse(event.data);
-        // The individual stream format nests the data, so we extract it.
-        // We pass it as an array to keep processPriceData compatible.
-        processPriceData([message.data]);
+        processPriceData(message.data);
     };
 
     ws.onerror = () => {
@@ -474,7 +471,7 @@ export function Dashboard() {
   };
 
   const handleFetchNews = useCallback(async () => {
-    setNewsFeed({ loading: true, articles: newsFeed.articles });
+    setNewsFeed(prev => ({ ...prev, loading: true }));
     try {
         const topics = ["Meme coin hype", "Solana ecosystem", "Base chain narrative", "AI-related crypto tokens", "Upcoming token unlocks", "Influencer mentions"];
         const result = await getNewsFeed({ topics, sourceUrl: "https://www.binance.com/en/support/announcement/list/48" });
@@ -487,7 +484,7 @@ export function Dashboard() {
         toast({ title: "Error Fetching News", description: "Could not generate news feed from AI.", variant: "destructive" });
         setNewsFeed({ loading: false, articles: [] });
     }
-  }, [toast, newsFeed.articles]);
+  }, [toast]);
 
   const alertChartData = useMemo(() => {
       if (!isClient || !alerts[selectedChartSymbol] || alerts[selectedChartSymbol].length < 1) return [];
