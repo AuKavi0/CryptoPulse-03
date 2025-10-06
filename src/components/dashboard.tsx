@@ -143,17 +143,13 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                             <Accordion type="multiple" className="w-full space-y-4">
                                 {structuredSummaryData.map(({ symbol, count, alerts }, idx) => (
                                     <AccordionItem value={symbol} key={`${symbol}-${idx}`} className="border-b-0">
-                                        <AccordionTrigger 
-                                            className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors [&>svg]:ml-auto"
-                                            onClick={(e) => { 
-                                                const target = e.target as HTMLElement;
-                                                // Prevent chart navigation when clicking the expand/collapse icon
-                                                if (target.closest('svg')) return;
-                                                e.stopPropagation(); 
-                                                handleAlertClick(symbol); 
-                                            }}
-                                        >
-                                            <h3 className="font-bold flex-1 text-left">{symbol.replace('.P', '')} ({count} alerts)</h3>
+                                        <AccordionTrigger className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors [&>svg]:ml-auto">
+                                            <div 
+                                                className="flex-1 text-left cursor-pointer"
+                                                onClick={(e) => { e.stopPropagation(); handleAlertClick(symbol); }}
+                                            >
+                                                <h3 className="font-bold">{symbol.replace('.P', '')} ({count} alerts)</h3>
+                                            </div>
                                         </AccordionTrigger>
                                         <AccordionContent className="p-4 pt-0">
                                             <div className="space-y-2 text-sm pl-4 border-l-2 border-dashed ml-2">
@@ -191,6 +187,7 @@ export function Dashboard() {
   
   const lastAlertTimestampsRef = useRef<Record<string, number>>({});
   const thresholdRef = useRef(threshold);
+  const alertCountRef = useRef(0);
 
   useEffect(() => {
     thresholdRef.current = threshold;
@@ -205,13 +202,31 @@ export function Dashboard() {
     setActiveView('alerts');
   }, []);
 
+  useEffect(() => {
+    if (!isClient || allAlerts.length <= alertCountRef.current) return;
+
+    const newAlerts = allAlerts.slice(0, allAlerts.length - alertCountRef.current);
+    
+    newAlerts.forEach(alert => {
+        toast({
+            title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
+            description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+            onClick: () => handleToastClick(alert.symbol)
+        });
+    });
+    
+    alertCountRef.current = allAlerts.length;
+  }, [allAlerts.length, isClient, toast, handleToastClick]);
+
+
   const processPriceData = useCallback((data: MiniTicker[]) => {
     const now = Date.now();
-    const newGeneratedAlerts: Alert[] = [];
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
     setPrices(prevPrices => {
         const nextPrices = { ...prevPrices };
+        const newGeneratedAlerts: Alert[] = [];
+
         for (const ticker of data) {
             const symbol = ticker.s + '.P';
             if (SYMBOLS_TO_WATCH.includes(symbol)) {
@@ -225,8 +240,7 @@ export function Dashboard() {
 
                     const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
                     if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
-                         newGeneratedAlerts.push({ id: `${symbol}_${now}`, symbol, percent: change, old: oldPrice, new: newPrice, time: currentTime });
-                         lastAlertTimestampsRef.current[symbol] = now;
+                         newGeneratedAlerts.push({ id: `${symbol}_${now}_${Math.random()}`, symbol, percent: change, old: oldPrice, new: newPrice, time: currentTime });
                     }
 
                 } else if (!oldPriceData) {
@@ -234,27 +248,21 @@ export function Dashboard() {
                 }
             }
         }
+
+        if (newGeneratedAlerts.length > 0) {
+            setAlerts(prevAlerts => {
+                const updatedAlerts = { ...prevAlerts };
+                newGeneratedAlerts.forEach(alert => {
+                    if (!updatedAlerts[alert.symbol]) updatedAlerts[alert.symbol] = [];
+                    updatedAlerts[alert.symbol].unshift(alert);
+                    // CRITICAL: Update the ref here, inside the state updater
+                    lastAlertTimestampsRef.current[alert.symbol] = now;
+                });
+                return updatedAlerts;
+            });
+        }
         return nextPrices;
     });
-
-    if (newGeneratedAlerts.length > 0) {
-        setAlerts(prevAlerts => {
-            const updatedAlerts = { ...prevAlerts };
-            newGeneratedAlerts.forEach(alert => {
-                if (!updatedAlerts[alert.symbol]) updatedAlerts[alert.symbol] = [];
-                updatedAlerts[alert.symbol].unshift(alert);
-            });
-            return updatedAlerts;
-        });
-
-        newGeneratedAlerts.forEach(alert => {
-            toast({
-              title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
-              description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-              onClick: () => handleToastClick(alert.symbol)
-            });
-        });
-    }
 
     setPriceHistory(prevHistory => {
         const nextHistory = { ...prevHistory };
@@ -269,7 +277,7 @@ export function Dashboard() {
         }
         return nextHistory;
     });
-  }, [handleToastClick, toast]);
+  }, []);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -293,7 +301,11 @@ export function Dashboard() {
     if (!isClient) return;
     try {
         const savedAlerts = localStorage.getItem('cryptoPulseAlerts');
-        if (savedAlerts) setAlerts(JSON.parse(savedAlerts));
+        if (savedAlerts) {
+            const parsedAlerts = JSON.parse(savedAlerts);
+            setAlerts(parsedAlerts);
+            alertCountRef.current = Object.values(parsedAlerts).flat().length;
+        }
         const savedFavorites = localStorage.getItem('cryptoPulseFavorites');
         if (savedFavorites) setFavorites(JSON.parse(savedFavorites));
     } catch (error) { console.error("Failed to load from localStorage:", error); }
@@ -372,5 +384,3 @@ export function Dashboard() {
     </div>
   );
 }
-
-    
