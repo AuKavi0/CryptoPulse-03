@@ -216,7 +216,7 @@ export function Dashboard() {
     });
     
     alertCountRef.current = allAlerts.length;
-  }, [allAlerts.length, isClient, toast, handleToastClick]);
+  }, [allAlerts, isClient, toast, handleToastClick]);
 
 
   const processPriceData = useCallback((data: MiniTicker[]) => {
@@ -240,9 +240,8 @@ export function Dashboard() {
 
                     const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
                     if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+                         lastAlertTimestampsRef.current[symbol] = now; // CRITICAL: Update ref immediately
                          newGeneratedAlerts.push({ id: `${symbol}_${now}_${Math.random()}`, symbol, percent: change, old: oldPrice, new: newPrice, time: currentTime });
-                         // CRITICAL: Update the ref immediately to prevent race conditions
-                         lastAlertTimestampsRef.current[symbol] = now;
                     }
 
                 } else if (!oldPriceData) {
@@ -321,7 +320,7 @@ export function Dashboard() {
     ws.onmessage = (event) => processPriceData(JSON.parse(event.data));
     ws.onerror = () => toast({ title: "WebSocket Error", variant: "destructive" });
     return () => ws.close();
-  }, [isClient, toast, processPriceData]);
+  }, [isClient, processPriceData, toast]);
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
   const handleSymbolClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('price-chart'); };
@@ -384,5 +383,3 @@ export function Dashboard() {
     </div>
   );
 }
-
-    
