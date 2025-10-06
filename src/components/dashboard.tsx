@@ -44,6 +44,11 @@ export type Alert = {
 
 type BinanceKlinesResponse = (string | number)[][];
 
+type MiniTickerStream = {
+    stream: string;
+    data: MiniTicker;
+};
+
 type MiniTicker = {
     s: string;
     c: string;
@@ -250,6 +255,8 @@ export function Dashboard() {
       const nextPrices = { ...prevPrices };
       let alertsHaveChanged = false;
 
+      // We will update alerts and history inside this single state updater
+      // to ensure we are working with a consistent state.
       setAlerts(prevAlerts => {
         let nextAlerts = { ...prevAlerts };
 
@@ -261,9 +268,10 @@ export function Dashboard() {
             if (!SYMBOLS_TO_WATCH.includes(symbol)) continue;
 
             const newPrice = parseFloat(ticker.c);
-            const oldPriceData = prevPrices[symbol]; 
+            const oldPriceData = prevPrices[symbol]; // CORRECT: Use prevPrices from the outer scope
             const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
 
+            // 1. Update Prices
             if (oldPrice !== newPrice) {
               const change = ((newPrice - oldPrice) / oldPrice) * 100;
               nextPrices[symbol] = { current: newPrice, change, previous: oldPrice };
@@ -271,6 +279,7 @@ export function Dashboard() {
               nextPrices[symbol] = { current: newPrice, change: 0, previous: newPrice };
             }
 
+            // 2. Check for and Update Alerts
             if (oldPrice !== newPrice) {
               const change = ((newPrice - oldPrice) / oldPrice) * 100;
               const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
@@ -293,6 +302,7 @@ export function Dashboard() {
               }
             }
             
+            // 3. Update Price History
             if (!nextHistory[symbol]) nextHistory[symbol] = [];
             nextHistory[symbol].push({ time: currentTime, price: newPrice });
             if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
@@ -302,6 +312,7 @@ export function Dashboard() {
           return nextHistory;
         });
 
+        // Only return a new object if alerts actually changed
         return alertsHaveChanged ? nextAlerts : prevAlerts;
       });
       
@@ -362,11 +373,32 @@ export function Dashboard() {
 
   useEffect(() => {
     if (!isClient) return;
-    const ws = new WebSocket('wss://fstream.binance.com/ws/!miniTicker@arr');
-    ws.onmessage = (event) => processPriceData(JSON.parse(event.data));
-    ws.onerror = () => toast({ title: "WebSocket Error", variant: "destructive" });
-    return () => ws.close();
-  }, [isClient, processPriceData, toast]);
+
+    // Create the stream URL
+    const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@miniTicker`).join('/');
+    const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
+
+    const ws = new WebSocket(wsUrl);
+
+    ws.onmessage = (event) => {
+        const message: MiniTickerStream = JSON.parse(event.data);
+        // The individual stream format nests the data, so we extract it.
+        // We pass it as an array to keep processPriceData compatible.
+        processPriceData([message.data]);
+    };
+
+    ws.onerror = () => {
+        toast({
+            title: "WebSocket Error",
+            description: "Could not connect to live price feed. Please refresh the page.",
+            variant: "destructive"
+        });
+    };
+
+    return () => {
+        ws.close();
+    };
+}, [isClient, processPriceData, toast]);
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
   const handleSymbolClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('price-chart'); };
@@ -384,7 +416,6 @@ export function Dashboard() {
   
   const handleScan = async () => {
       setSignalState({ loading: true, data: null, error: null });
-      setAnalysisState({ signal: null, analysisText: null, loading: false, isOpen: false });
       try {
           let result: SignalWithAnalysis[];
           if (selectedStrategy === 'ULTRA_SIGNAL') {
