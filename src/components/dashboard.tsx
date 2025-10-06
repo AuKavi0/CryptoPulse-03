@@ -24,7 +24,6 @@ import { useSidebar } from './ui/sidebar';
 
 const MAX_HISTORY_POINTS = 720;
 const HISTORY_FETCH_BATCH_SIZE = 20;
-const ALERT_CHECK_INTERVAL = 5000;
 const ALERT_COOLDOWN_MS = 60000; // 60 seconds
 
 export type PriceData = {
@@ -186,32 +185,54 @@ export function Dashboard() {
   
   const lastAlertCountRef = useRef(0);
   const latestPricesRef = useRef<Record<string, number>>({});
-  const intervalPricesRef = useRef<Record<string, number>>({});
   const lastAlertTimestampsRef = useRef<Record<string, number>>({});
   
   useEffect(() => { setIsClient(true); }, []);
 
   const processPriceData = useCallback((data: MiniTicker[]) => {
     if (!isClient) return;
+    const now = Date.now();
+    const newGeneratedAlerts: Alert[] = [];
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    
     setPrices(prevPrices => {
         const nextPrices = { ...prevPrices };
         for (const ticker of data) {
             const symbol = ticker.s + '.P';
             if (SYMBOLS_TO_WATCH.includes(symbol)) {
                 const newPrice = parseFloat(ticker.c);
-                latestPricesRef.current[symbol] = newPrice;
-                if (!intervalPricesRef.current[symbol]) intervalPricesRef.current[symbol] = newPrice;
-                const oldPrice = prevPrices[symbol] ? prevPrices[symbol].current : newPrice;
+                const oldPriceData = prevPrices[symbol];
+                const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
+
                 if (oldPrice !== newPrice) {
-                    nextPrices[symbol] = { current: newPrice, change: ((newPrice - oldPrice) / oldPrice) * 100, previous: oldPrice };
-                } else if (!prevPrices[symbol]) {
+                    const change = ((newPrice - oldPrice) / oldPrice) * 100;
+                    nextPrices[symbol] = { current: newPrice, change: change, previous: oldPrice };
+
+                    const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
+                    if (Math.abs(change) >= threshold && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+                         newGeneratedAlerts.push({ id: `${symbol}_${now}`, symbol, percent: change, old: oldPrice, new: newPrice, time: currentTime });
+                         lastAlertTimestampsRef.current[symbol] = now;
+                    }
+
+                } else if (!oldPriceData) {
                     nextPrices[symbol] = { current: newPrice, change: 0, previous: newPrice };
                 }
             }
         }
         return nextPrices;
     });
+
+    if (newGeneratedAlerts.length > 0) {
+        setAlerts(prevAlerts => {
+            const updatedAlerts = { ...prevAlerts };
+            newGeneratedAlerts.forEach(alert => {
+                if (!updatedAlerts[alert.symbol]) updatedAlerts[alert.symbol] = [];
+                updatedAlerts[alert.symbol].unshift(alert);
+            });
+            return updatedAlerts;
+        });
+    }
+
     setPriceHistory(prevHistory => {
         const nextHistory = { ...prevHistory };
         for (const ticker of data) {
@@ -225,44 +246,6 @@ export function Dashboard() {
         }
         return nextHistory;
     });
-  }, [isClient]);
-
-  useEffect(() => {
-    if (!isClient) return;
-    const intervalId = setInterval(() => {
-      const now = Date.now();
-      const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const newGeneratedAlerts: Alert[] = [];
-
-      for (const symbol in latestPricesRef.current) {
-          const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
-          if (now - lastAlertTime < ALERT_COOLDOWN_MS) continue; // Skip if in cooldown
-
-          const currentPrice = latestPricesRef.current[symbol];
-          const intervalStartPrice = intervalPricesRef.current[symbol];
-
-          if (currentPrice && intervalStartPrice && currentPrice !== intervalStartPrice) {
-              const priceChange = ((currentPrice - intervalStartPrice) / intervalStartPrice) * 100;
-              if (Math.abs(priceChange) >= threshold) {
-                  newGeneratedAlerts.push({ id: `${symbol}_${now}`, symbol, percent: priceChange, old: intervalStartPrice, new: currentPrice, time: currentTime });
-                  lastAlertTimestampsRef.current[symbol] = now; // Update timestamp
-              }
-          }
-          intervalPricesRef.current[symbol] = currentPrice;
-      }
-
-      if (newGeneratedAlerts.length > 0) {
-          setAlerts(prevAlerts => {
-              const updatedAlerts = { ...prevAlerts };
-              newGeneratedAlerts.forEach(alert => {
-                  if (!updatedAlerts[alert.symbol]) updatedAlerts[alert.symbol] = [];
-                  updatedAlerts[alert.symbol].unshift(alert);
-              });
-              return updatedAlerts;
-          });
-      }
-    }, ALERT_CHECK_INTERVAL);
-    return () => clearInterval(intervalId);
   }, [isClient, threshold]);
 
   const fetchInitialHistory = useCallback(async () => {
@@ -376,5 +359,3 @@ export function Dashboard() {
     </div>
   );
 }
-
-    
