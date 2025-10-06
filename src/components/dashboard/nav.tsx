@@ -14,7 +14,8 @@ import { getNewsFeed } from "@/app/actions";
 import { type NewsArticle } from '@/app/lib/schemas';
 import { useToast } from "@/hooks/use-toast";
 import { useState, useCallback } from "react";
-import { LayoutDashboard, LineChart, Bell, TrendingUp, Newspaper, AlertCircle, Building2, Clock, BarChart, PanelLeft } from 'lucide-react';
+import { LayoutDashboard, LineChart, Bell, TrendingUp, Newspaper, AlertCircle, Building2, Clock, BarChart, PanelLeft, Moon, Sun } from 'lucide-react';
+import { useTheme } from "next-themes";
 
 interface AppNavigationProps {
     activeView: string;
@@ -24,6 +25,7 @@ interface AppNavigationProps {
 }
 
 export function AppNavigation({ activeView, setActiveView, threshold, setThreshold }: AppNavigationProps) {
+    const { setTheme, theme } = useTheme();
     const [newsFeed, setNewsFeed] = useState<{ loading: boolean, articles: NewsArticle[] }>({ loading: false, articles: [] });
     const { toast } = useToast();
 
@@ -143,7 +145,12 @@ export function AppNavigation({ activeView, setActiveView, threshold, setThresho
                         <Slider id="threshold-slider" min={0.1} max={10} step={0.1} value={[threshold]} onValueChange={(value) => setThreshold(value[0])} />
                     </CardContent>
                 </Card>
-                <div className="flex items-center justify-center p-2">
+                <div className="flex items-center justify-between p-2">
+                    <Button variant="ghost" size="icon" className="h-10 w-10" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+                        <Sun className="h-[1.2rem] w-[1.2rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
+                        <Moon className="absolute h-[1.2rem] w-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
+                        <span className="sr-only">Toggle theme</span>
+                    </Button>
                     <SidebarTrigger variant="ghost" size="icon" className="h-10 w-10" aria-label="Toggle Sidebar">
                         <PanelLeft/>
                     </SidebarTrigger>
