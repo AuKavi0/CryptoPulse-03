@@ -8,9 +8,9 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, TrendingUp, Target, ShieldX, Sparkles, ArrowDown, ArrowUp, X } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Search, TrendingUp, Target, ShieldX, Sparkles, ArrowDown, ArrowUp } from 'lucide-react';
 import { type GenerateTradingSignalInput, type GenerateTradingSignalOutput } from '@/app/lib/schemas';
-import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { formatPriceFixed, type SignalState, type AnalysisState, type SignalWithAnalysis } from '../dashboard';
 import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
@@ -33,6 +33,7 @@ interface TradingSignalsSheetProps {
     handleScan: () => void;
     handleAnalyzeSignal: (signal: SignalWithAnalysis) => void;
     setAnalysisState: (state: AnalysisState) => void;
+    handleAnalysisDialogChange: (isOpen: boolean) => void;
 }
 
 const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
@@ -74,7 +75,8 @@ export function TradingSignalsSheet({
     setSelectedSymbol,
     handleScan,
     handleAnalyzeSignal,
-    setAnalysisState
+    setAnalysisState,
+    handleAnalysisDialogChange
 }: TradingSignalsSheetProps) {
     const symbolComboboxItems = useMemo(() => SYMBOLS_TO_WATCH.map(symbol => ({ value: symbol, label: symbol.replace('.P', '') })), []);
     
@@ -159,31 +161,37 @@ export function TradingSignalsSheet({
                         <div className="text-center text-sm text-muted-foreground py-10 w-full border rounded-md h-full flex items-center justify-center"><p className='max-w-md'>{signalState.data ? noSignalsMessage : "Select a strategy and click 'Scan' to search for trading signals."}</p></div>
                     )}
                 </ScrollArea>
-                {analysisState.signal && (
-                    <div className="absolute inset-0 bg-background/80 backdrop-blur-sm animate-fade-in flex items-center justify-center p-4">
-                        <Card className="max-w-2xl w-full h-[80vh] flex flex-col shadow-2xl">
-                            <CardHeader className="flex-shrink-0">
-                                <div className="flex justify-between items-center">
-                                    <CardTitle>AI Analysis: {analysisState.signal.asset.replace('.P', '')}</CardTitle>
-                                    <Button variant="ghost" size="icon" onClick={() => setAnalysisState({ signal: null, analysisText: null, loading: false })}><X className="h-4 w-4"/></Button>
-                                </div>
-                                <CardDescription>Strategy: {STRATEGIES.find(s => s.value === selectedStrategy)?.label || 'Unknown'} &bull; Timeframe: {analysisState.signal.timeframe}</CardDescription>
-                            </CardHeader>
-                            <CardContent className="flex-grow overflow-hidden">
-                                <ScrollArea className="h-full pr-6">
+                <Dialog open={analysisState.isOpen} onOpenChange={handleAnalysisDialogChange}>
+                    {analysisState.signal && (
+                        <DialogContent className="sm:max-w-2xl">
+                            <DialogHeader>
+                                <DialogTitle>AI Analysis: {analysisState.signal.asset.replace('.P', '')}</DialogTitle>
+                                <DialogDescription>
+                                    Strategy: {STRATEGIES.find(s => s.value === selectedStrategy)?.label || 'Unknown'} &bull; Timeframe: {analysisState.signal.timeframe}
+                                </DialogDescription>
+                            </DialogHeader>
+                            <ScrollArea className="h-[60vh] mt-4 pr-4">
                                 {analysisState.loading ? (
-                                    <div className="space-y-2 pt-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-4/5" /><Skeleton className="h-4 w-full mt-4" /><Skeleton className="h-4 w-3/4" /></div>
+                                    <div className="space-y-4">
+                                        <Skeleton className="h-4 w-3/4" />
+                                        <Skeleton className="h-4 w-full" />
+                                        <Skeleton className="h-4 w-full" />
+                                        <Skeleton className="h-4 w-1/2" />
+                                        <br />
+                                        <Skeleton className="h-4 w-full" />
+                                        <Skeleton className="h-4 w-full" />
+                                    </div>
                                 ) : (
-                                    <div className="prose prose-sm dark:prose-invert max-w-none text-foreground/90" dangerouslySetInnerHTML={{ __html: analysisState.analysisText?.replace(/\n/g, '<br />') || '' }} />
+                                    <div 
+                                        className="prose prose-sm dark:prose-invert max-w-none text-foreground/90" 
+                                        dangerouslySetInnerHTML={{ __html: analysisState.analysisText?.replace(/\n/g, '<br />') || '' }} 
+                                    />
                                 )}
-                                </ScrollArea>
-                            </CardContent>
-                        </Card>
-                    </div>
-                )}
+                            </ScrollArea>
+                        </DialogContent>
+                    )}
+                </Dialog>
             </CardContent>
         </Card>
     );
 }
-
-    

@@ -66,6 +66,7 @@ export type AnalysisState = {
     signal: SignalWithAnalysis | null;
     analysisText: string | null;
     loading: boolean;
+    isOpen: boolean;
 };
 
 export const formatPriceFixed = (price: number | null) => {
@@ -208,7 +209,7 @@ export function Dashboard() {
   
   // State for Trading Signals, lifted from TradingSignalsSheet
   const [signalState, setSignalState] = useState<SignalState>({ loading: false, data: null, error: null });
-  const [analysisState, setAnalysisState] = useState<AnalysisState>({ signal: null, analysisText: null, loading: false });
+  const [analysisState, setAnalysisState] = useState<AnalysisState>({ signal: null, analysisText: null, loading: false, isOpen: false });
   const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("SUPER_SIGNAL");
   const [selectedTimeframe, setSelectedTimeframe] = useState<Timeframe>("1h");
   const [selectedSignalSymbol, setSelectedSignalSymbol] = useState(SYMBOLS_TO_WATCH[0]);
@@ -231,19 +232,19 @@ export function Dashboard() {
   }, []);
 
   useEffect(() => {
-    if (!isClient || allAlerts.length <= alertCountRef.current) return;
+    if (!isClient) return;
 
     const newAlerts = allAlerts.slice(alertCountRef.current);
-    
-    newAlerts.forEach(alert => {
+    if (newAlerts.length > 0) {
+      newAlerts.forEach(alert => {
         toast({
             title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
             description: `Change of ${alert.percent.toFixed(2)}% detected.`,
             onClick: () => handleToastClick(alert.symbol)
         });
-    });
-    
-    alertCountRef.current = allAlerts.length;
+      });
+      alertCountRef.current = allAlerts.length;
+    }
   }, [allAlerts.length, isClient, toast, handleToastClick]);
 
 
@@ -374,7 +375,7 @@ export function Dashboard() {
   
   const handleScan = async () => {
       setSignalState({ loading: true, data: null, error: null });
-      setAnalysisState({ signal: null, analysisText: null, loading: false });
+      setAnalysisState({ signal: null, analysisText: null, loading: false, isOpen: false });
       try {
           let result: SignalWithAnalysis[];
           if (selectedStrategy === 'ULTRA_SIGNAL') {
@@ -397,15 +398,21 @@ export function Dashboard() {
   };
 
   const handleAnalyzeSignal = async (signalToAnalyze: SignalWithAnalysis) => {
-      setAnalysisState({ signal: signalToAnalyze, analysisText: null, loading: true });
+      setAnalysisState({ signal: signalToAnalyze, analysisText: null, loading: true, isOpen: true });
       try {
           const analysisResult = await getSignalAnalysis(signalToAnalyze);
-          setAnalysisState({ signal: signalToAnalyze, analysisText: analysisResult.analysis, loading: false });
+          setAnalysisState(prev => ({ ...prev, analysisText: analysisResult.analysis, loading: false }));
       } catch (e: any) {
           console.error("Error getting signal analysis:", e);
           toast({ title: "Analysis Failed", description: "Could not generate AI analysis for this signal.", variant: "destructive" });
-          setAnalysisState({ signal: null, analysisText: null, loading: false });
+          setAnalysisState({ signal: null, analysisText: null, loading: false, isOpen: false });
       }
+  };
+  
+  const handleAnalysisDialogChange = (isOpen: boolean) => {
+    if (!isOpen) {
+        setAnalysisState({ signal: null, analysisText: null, loading: false, isOpen: false });
+    }
   };
 
   const alertChartData = useMemo(() => {
@@ -454,7 +461,8 @@ export function Dashboard() {
         setSelectedSymbol: setSelectedSignalSymbol,
         handleScan,
         handleAnalyzeSignal,
-        setAnalysisState
+        setAnalysisState,
+        handleAnalysisDialogChange
     }
   };
 
