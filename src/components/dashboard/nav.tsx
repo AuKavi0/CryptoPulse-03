@@ -14,7 +14,7 @@ import { getNewsFeed } from "@/app/actions";
 import { type NewsArticle } from '@/app/lib/schemas';
 import { useToast } from "@/hooks/use-toast";
 import { useState, useCallback } from "react";
-import { LayoutDashboard, LineChart, Bell, TrendingUp, Newspaper, AlertCircle, Building2, Clock, BarChart } from 'lucide-react';
+import { LayoutDashboard, LineChart, Bell, TrendingUp, Newspaper, AlertCircle, Building2, Clock, BarChart, PanelLeft } from 'lucide-react';
 
 interface AppNavigationProps {
     activeView: string;
@@ -152,5 +152,3 @@ export function AppNavigation({ activeView, setActiveView, threshold, setThresho
         </Sidebar>
     )
 }
-
-    
