@@ -141,12 +141,19 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                             <div className="text-center text-muted-foreground py-10 border rounded-md">{symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts triggered yet."}</div>
                         ) : (
                             <Accordion type="multiple" className="w-full space-y-4">
-                                {structuredSummaryData.map(({ symbol, count, alerts }) => (
-                                    <AccordionItem value={symbol} key={symbol} className="border-b-0">
-                                        <AccordionTrigger className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors">
-                                            <div className="flex-1 text-left" onClick={(e) => { e.stopPropagation(); handleAlertClick(symbol); }}>
-                                                <h3 className="font-bold">{symbol.replace('.P', '')} ({count} alerts)</h3>
-                                            </div>
+                                {structuredSummaryData.map(({ symbol, count, alerts }, idx) => (
+                                    <AccordionItem value={symbol} key={`${symbol}-${idx}`} className="border-b-0">
+                                        <AccordionTrigger 
+                                            className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors [&>svg]:ml-auto"
+                                            onClick={(e) => { 
+                                                const target = e.target as HTMLElement;
+                                                // Prevent chart navigation when clicking the expand/collapse icon
+                                                if (target.closest('svg')) return;
+                                                e.stopPropagation(); 
+                                                handleAlertClick(symbol); 
+                                            }}
+                                        >
+                                            <h3 className="font-bold flex-1 text-left">{symbol.replace('.P', '')} ({count} alerts)</h3>
                                         </AccordionTrigger>
                                         <AccordionContent className="p-4 pt-0">
                                             <div className="space-y-2 text-sm pl-4 border-l-2 border-dashed ml-2">
@@ -301,7 +308,7 @@ export function Dashboard() {
     const latestAlert = [...allAlerts].sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())[0];
     if (latestAlert) toast({ title: `🚨 Price Alert: ${latestAlert.symbol.replace('.P', '')}`, description: `Change of ${latestAlert.percent.toFixed(2)}% detected.`, onClick: () => handleToastClick(latestAlert.symbol) });
     lastAlertCountRef.current = allAlerts.length;
-  }, [allAlerts, toast, handleToastClick, isClient]);
+  }, [allAlerts.length, toast, handleToastClick, isClient]);
 
   const handleSummarize = async () => {
     if (allAlerts.length === 0) { toast({ title: "No data to summarize", variant: "destructive" }); return; }
