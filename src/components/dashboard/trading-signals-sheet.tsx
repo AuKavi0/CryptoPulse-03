@@ -160,8 +160,8 @@ export function TradingSignalsSheet({
                     )}
                 </ScrollArea>
                 {analysisState.signal && (
-                    <div className="absolute inset-0 bg-background/80 backdrop-blur-sm animate-fade-in flex flex-col">
-                        <Card className="h-full flex flex-col">
+                    <div className="absolute inset-0 bg-background/80 backdrop-blur-sm animate-fade-in flex items-center justify-center p-4">
+                        <Card className="max-w-2xl w-full h-[80vh] flex flex-col shadow-2xl">
                             <CardHeader className="flex-shrink-0">
                                 <div className="flex justify-between items-center">
                                     <CardTitle>AI Analysis: {analysisState.signal.asset.replace('.P', '')}</CardTitle>
@@ -185,3 +185,5 @@ export function TradingSignalsSheet({
         </Card>
     );
 }
+
+    
