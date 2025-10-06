@@ -224,43 +224,60 @@ export function Dashboard() {
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
     setPrices(prevPrices => {
-        const nextPrices = { ...prevPrices };
-        const newGeneratedAlerts: Alert[] = [];
+      const nextPrices = { ...prevPrices };
+      for (const ticker of data) {
+        const symbol = ticker.s + '.P';
+        if (SYMBOLS_TO_WATCH.includes(symbol)) {
+          const newPrice = parseFloat(ticker.c);
+          const oldPriceData = prevPrices[symbol];
+          const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
+          if (oldPrice !== newPrice) {
+            const change = ((newPrice - oldPrice) / oldPrice) * 100;
+            nextPrices[symbol] = { current: newPrice, change, previous: oldPrice };
+          } else if (!oldPriceData) {
+            nextPrices[symbol] = { current: newPrice, change: 0, previous: newPrice };
+          }
+        }
+      }
+      return nextPrices;
+    });
+
+    setAlerts(prevAlerts => {
+        let updatedAlerts = { ...prevAlerts };
+        let hasNewAlerts = false;
 
         for (const ticker of data) {
             const symbol = ticker.s + '.P';
             if (SYMBOLS_TO_WATCH.includes(symbol)) {
                 const newPrice = parseFloat(ticker.c);
-                const oldPriceData = prevPrices[symbol];
+                const oldPriceData = prices[symbol]; // Use the most recent state for calculation
                 const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
 
                 if (oldPrice !== newPrice) {
                     const change = ((newPrice - oldPrice) / oldPrice) * 100;
-                    nextPrices[symbol] = { current: newPrice, change: change, previous: oldPrice };
-
                     const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
-                    if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
-                         lastAlertTimestampsRef.current[symbol] = now; // CRITICAL: Update ref immediately
-                         newGeneratedAlerts.push({ id: `${symbol}_${now}_${Math.random()}`, symbol, percent: change, old: oldPrice, new: newPrice, time: currentTime });
-                    }
 
-                } else if (!oldPriceData) {
-                    nextPrices[symbol] = { current: newPrice, change: 0, previous: newPrice };
+                    if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+                        lastAlertTimestampsRef.current[symbol] = now; // Atomic update
+                        const newAlert: Alert = {
+                            id: `${symbol}_${now}_${Math.random()}`,
+                            symbol,
+                            percent: change,
+                            old: oldPrice,
+                            new: newPrice,
+                            time: currentTime,
+                        };
+
+                        if (!updatedAlerts[symbol]) {
+                            updatedAlerts[symbol] = [];
+                        }
+                        updatedAlerts[symbol].unshift(newAlert);
+                        hasNewAlerts = true;
+                    }
                 }
             }
         }
-
-        if (newGeneratedAlerts.length > 0) {
-            setAlerts(prevAlerts => {
-                const updatedAlerts = { ...prevAlerts };
-                newGeneratedAlerts.forEach(alert => {
-                    if (!updatedAlerts[alert.symbol]) updatedAlerts[alert.symbol] = [];
-                    updatedAlerts[alert.symbol].unshift(alert);
-                });
-                return updatedAlerts;
-            });
-        }
-        return nextPrices;
+        return hasNewAlerts ? updatedAlerts : prevAlerts;
     });
 
     setPriceHistory(prevHistory => {
@@ -276,7 +293,7 @@ export function Dashboard() {
         }
         return nextHistory;
     });
-  }, []);
+  }, [prices]);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
