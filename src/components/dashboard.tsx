@@ -20,7 +20,6 @@ import { LivePriceList } from './dashboard/live-price-list';
 import { AlertsTab } from './dashboard/alerts-tab';
 import { ChartPanel } from './dashboard/chart-panel';
 import { TradingSignalsSheet } from './dashboard/trading-signals-sheet';
-import { useSidebar } from './ui/sidebar';
 
 const MAX_HISTORY_POINTS = 720;
 const HISTORY_FETCH_BATCH_SIZE = 20;
@@ -184,13 +183,11 @@ export function Dashboard() {
   const [activeView, setActiveView] = useState('dashboard');
   
   const lastAlertCountRef = useRef(0);
-  const latestPricesRef = useRef<Record<string, number>>({});
   const lastAlertTimestampsRef = useRef<Record<string, number>>({});
   
   useEffect(() => { setIsClient(true); }, []);
 
   const processPriceData = useCallback((data: MiniTicker[]) => {
-    if (!isClient) return;
     const now = Date.now();
     const newGeneratedAlerts: Alert[] = [];
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -246,7 +243,7 @@ export function Dashboard() {
         }
         return nextHistory;
     });
-  }, [isClient, threshold]);
+  }, [threshold]);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
