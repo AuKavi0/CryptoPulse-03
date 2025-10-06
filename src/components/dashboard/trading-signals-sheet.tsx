@@ -10,16 +10,18 @@ import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search, TrendingUp, Target, ShieldX, Sparkles, ArrowLeft } from 'lucide-react';
-import { type AllSignalsInput, type GenerateTradingSignalOutput } from '@/app/lib/schemas';
-import { getAllTradingSignals, getSignalAnalysis } from '@/app/actions';
+import { type GenerateTradingSignalInput, type GenerateTradingSignalOutput } from '@/app/lib/schemas';
+import { getTradingSignal, getSignalAnalysis } from '@/app/actions';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
 import { formatPriceFixed } from '../dashboard';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Skeleton } from '../ui/skeleton';
+import { Combobox } from '../ui/combobox';
+import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 
-type Strategy = NonNullable<AllSignalsInput['strategy']>;
-type Timeframe = NonNullable<AllSignalsInput['timeframe']>;
+type Strategy = NonNullable<GenerateTradingSignalInput['strategy']>;
+type Timeframe = NonNullable<GenerateTradingSignalInput['timeframe']>;
 
 type SignalWithAnalysis = GenerateTradingSignalOutput & {
     analysisLoading?: boolean;
@@ -32,9 +34,16 @@ type AnalysisState = {
     loading: boolean;
 };
 
+type SignalState = {
+    loading: boolean;
+    data: GenerateTradingSignalOutput | null;
+    error: string | null;
+}
+
 type View = 'list' | 'analysis';
 
 const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
+    { value: "ULTRA_SIGNAL", label: "Ultra Signal (17x Combo)", description: "An extremely high-conviction signal requiring a 70% consensus from all 17 available technical indicators." },
     { value: "SUPER_SIGNAL", label: "Super Signal (3x Combo)", description: "A high-conviction signal requiring agreement from three indicators: 2 EMA Cross (trend), MACD (momentum), and SuperTrend (volatility)." },
     { value: "MACD", label: "MACD Crossover", description: "A trend-following momentum indicator that shows the relationship between two moving averages of a security's price." },
     { value: "SUPERTREND", label: "SuperTrend", description: "A trend-following indicator based on Average True Range (ATR) that helps identify the primary trend." },
@@ -69,35 +78,42 @@ const TIMEFRAMES: { value: Timeframe, label: string }[] = [
 
 export function TradingSignalsSheet() {
     const { toast } = useToast();
-    const [allSignals, setAllSignals] = useState<AllSignalsState>({ loading: false, data: null, error: null });
-    const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("SUPER_SIGNAL");
+    const [signal, setSignal] = useState<SignalState>({ loading: false, data: null, error: null });
+    const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("ULTRA_SIGNAL");
     const [selectedTimeframe, setSelectedTimeframe] = useState<Timeframe>("1h");
+    const [selectedSymbol, setSelectedSymbol] = useState(SYMBOLS_TO_WATCH[0]);
     const [currentView, setCurrentView] = useState<View>('list');
     const [analysisState, setAnalysisState] = useState<AnalysisState>({ signal: null, analysisText: null, loading: false });
 
+    const symbolComboboxItems = useMemo(() => {
+        return SYMBOLS_TO_WATCH.map(symbol => ({
+            value: symbol,
+            label: symbol.replace('.P', '')
+        }));
+    }, []);
 
-    const handleScanAllSignals = async () => {
-        setAllSignals({ loading: true, data: null, error: null });
+    const handleScanSignal = async () => {
+        setSignal({ loading: true, data: null, error: null });
         setCurrentView('list');
         setAnalysisState({ signal: null, analysisText: null, loading: false });
         try {
-            const results = await getAllTradingSignals({ strategy: selectedStrategy, timeframe: selectedTimeframe });
-            setAllSignals({ loading: false, data: results, error: null });
+            const result = await getTradingSignal({ symbol: selectedSymbol, strategy: selectedStrategy, timeframe: selectedTimeframe });
+            setSignal({ loading: false, data: result, error: null });
         } catch (e: any) {
-            console.error("Error generating trading signals:", e);
-            setAllSignals({ loading: false, data: null, error: e.message || "An unknown error occurred." });
+            console.error("Error generating trading signal:", e);
+            setSignal({ loading: false, data: null, error: e.message || "An unknown error occurred." });
             toast({
-                title: "Error Scanning Signals",
-                description: e.message || "Could not scan for trading signals.",
+                title: "Error Scanning Signal",
+                description: e.message || "Could not scan for a trading signal.",
                 variant: "destructive"
             });
         }
     };
 
-    const handleAnalyzeSignal = async (signalIndex: number) => {
-        if (!allSignals.data) return;
+    const handleAnalyzeSignal = async () => {
+        if (!signal.data) return;
 
-        const signalToAnalyze = allSignals.data[signalIndex];
+        const signalToAnalyze = signal.data as SignalWithAnalysis;
         
         if (signalToAnalyze.analysisText) {
             setAnalysisState({ signal: signalToAnalyze, analysisText: signalToAnalyze.analysisText, loading: false });
@@ -112,10 +128,9 @@ export function TradingSignalsSheet() {
             const analysisResult = await getSignalAnalysis(signalToAnalyze);
             const analysisText = analysisResult.analysis;
             
-            setAllSignals(prev => {
+            setSignal(prev => {
                 if (!prev.data) return prev;
-                const newData = [...prev.data];
-                newData[signalIndex] = { ...newData[signalIndex], analysisLoading: false, analysisText };
+                const newData = { ...prev.data, analysisText, analysisLoading: false };
                 return { ...prev, data: newData };
             });
             setAnalysisState({ signal: signalToAnalyze, analysisText, loading: false });
@@ -139,6 +154,7 @@ export function TradingSignalsSheet() {
             // Reset state when dialog closes
             setCurrentView('list');
             setAnalysisState({ signal: null, analysisText: null, loading: false });
+            setSignal({ loading: false, data: null, error: null });
         }
     };
 
@@ -150,18 +166,43 @@ export function TradingSignalsSheet() {
                     <span className="sr-only">Open Trading Signal Generator</span>
                 </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-4xl h-[90vh] flex flex-col">
+            <DialogContent className="max-w-2xl h-[90vh] flex flex-col">
                 {currentView === 'list' && (
                     <>
                         <DialogHeader>
                             <DialogTitle>Trading Signal Generator</DialogTitle>
                             <DialogDescription>
-                                Scan all monitored symbols for potential bullish (LONG) or bearish (SHORT) signals based on a selected technical strategy.
+                                Scan a selected symbol for a potential bullish (LONG) or bearish (SHORT) signal based on a technical strategy.
                             </DialogDescription>
                         </DialogHeader>
                         <div className="py-4 space-y-4">
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                <div className='sm:col-span-1'>
+                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div>
+                                     <Label htmlFor="symbol-select">Symbol</Label>
+                                     <Combobox
+                                        items={symbolComboboxItems}
+                                        value={selectedSymbol}
+                                        onChange={setSelectedSymbol}
+                                        placeholder="Select a symbol..."
+                                        searchPlaceholder="Search symbols..."
+                                        notfoundtext="No symbols found."
+                                        className="w-full"
+                                    />
+                                </div>
+                                <div>
+                                    <Label htmlFor="timeframe-select">Timeframe</Label>
+                                    <Select value={selectedTimeframe} onValueChange={(value) => setSelectedTimeframe(value as Timeframe)}>
+                                        <SelectTrigger id="timeframe-select" className="w-full">
+                                            <SelectValue placeholder="Select a timeframe" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {TIMEFRAMES.map(tf => (
+                                                <SelectItem key={tf.value} value={tf.value}>{tf.label}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <div className='sm:col-span-2'>
                                     <Label htmlFor="strategy-select">Strategy</Label>
                                     <Select value={selectedStrategy} onValueChange={(value) => setSelectedStrategy(value as Strategy)}>
                                         <SelectTrigger id="strategy-select" className="w-full">
@@ -183,102 +224,81 @@ export function TradingSignalsSheet() {
                                         </SelectContent>
                                     </Select>
                                 </div>
-                                <div className='sm:col-span-1'>
-                                    <Label htmlFor="timeframe-select">Timeframe</Label>
-                                    <Select value={selectedTimeframe} onValueChange={(value) => setSelectedTimeframe(value as Timeframe)}>
-                                        <SelectTrigger id="timeframe-select" className="w-full">
-                                            <SelectValue placeholder="Select a timeframe" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {TIMEFRAMES.map(tf => (
-                                                <SelectItem key={tf.value} value={tf.value}>{tf.label}</SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                                <Button onClick={handleScanAllSignals} disabled={allSignals.loading} className="w-full sm:col-span-1 self-end">
-                                    {allSignals.loading ? "Scanning..." : <><Search className="mr-2 h-4 w-4" /> Scan</>}
-                                </Button>
                             </div>
                             {selectedStrategyDescription && (
                                 <p className="text-xs text-muted-foreground bg-muted p-2 rounded-md">{selectedStrategyDescription}</p>
                             )}
+                             <Button onClick={handleScanSignal} disabled={signal.loading} className="w-full">
+                                {signal.loading ? "Scanning..." : <><Search className="mr-2 h-4 w-4" /> Scan {selectedSymbol.replace('.P','')} </>}
+                            </Button>
                         </div>
                         <div className="flex-grow overflow-hidden">
                             <ScrollArea className="h-full pr-6">
-                                {allSignals.loading ? (
+                                {signal.loading ? (
                                     <div className="flex items-center justify-center h-full">
-                                        <p className="text-muted-foreground">Scanning market data for all symbols... This may take a minute.</p>
+                                        <p className="text-muted-foreground">Scanning market data for {selectedSymbol.replace('.P','')}... This may take a moment.</p>
                                     </div>
-                                ) : allSignals.error ? (
+                                ) : signal.error ? (
                                     <div className="text-center text-destructive py-10 border border-destructive/50 rounded-md">
-                                        <p>Error: {allSignals.error}</p>
+                                        <p>Error: {signal.error}</p>
                                     </div>
-                                ) : allSignals.data ? (
-                                    allSignals.data.length > 0 ? (
-                                        <div className="space-y-4">
-                                        {allSignals.data.map((signal, index) => (
-                                            <Card key={`${signal.asset}-${signal.signalType}-${index}`} className={cn(
-                                                "w-full",
-                                                signal.signalType === "LONG" && "bg-green-900/20 border-green-500",
-                                                signal.signalType === "SHORT" && "bg-red-900/20 border-red-500",
-                                            )}>
-                                                <CardHeader>
-                                                    <CardTitle className="flex items-center justify-between">
-                                                        <span>{signal.asset.replace('.P', '')} ({signal.timeframe})</span>
-                                                        <Badge variant={
-                                                            signal.signalType === "LONG" ? "default" : signal.signalType === "SHORT" ? "destructive" : "secondary" 
-                                                        } className={cn(
-                                                            signal.signalType === "LONG" && "bg-green-500 text-white",
-                                                            signal.signalType === "SHORT" && "bg-red-500 text-white",
-                                                        )}>
-                                                            {signal.signalType.replace('_', ' ')}
-                                                        </Badge>
-                                                    </CardTitle>
-                                                    <CardDescription className={cn(
-                                                        "text-sm",
-                                                        signal.signalType === "LONG" && "text-green-400",
-                                                        signal.signalType === "SHORT" && "text-red-400",
-                                                        signal.signalType !== "NO_SIGNAL" && "text-foreground/80"
-                                                    )}>{signal.reason}</CardDescription>
-                                                </CardHeader>
-                                                {signal.signalType !== "NO_SIGNAL" && (
-                                                    <>
-                                                        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                            <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
-                                                                <Label className="text-muted-foreground">Entry Price</Label>
-                                                                <p className="font-bold text-lg">${formatPriceFixed(signal.entry)}</p>
-                                                            </div>
-                                                            <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
-                                                                <Label className="text-muted-foreground flex items-center"><ShieldX className="mr-2 h-4 w-4 text-red-500" />Stop Loss</Label>
-                                                                <p className="font-bold text-lg">${formatPriceFixed(signal.sl)}</p>
-                                                            </div>
-                                                            <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50 md:col-span-2">
-                                                                <Label className="text-muted-foreground flex items-center"><Target className="mr-2 h-4 w-4 text-green-500" />Take Profit Targets</Label>
-                                                                <div className="flex gap-4">
-                                                                    <p><span className="text-xs text-muted-foreground">TP1:</span> ${formatPriceFixed(signal.tp1)}</p>
-                                                                    <p><span className="text-xs text-muted-foreground">TP2:</span> ${formatPriceFixed(signal.tp2)}</p>
-                                                                </div>
-                                                            </div>
-                                                        </CardContent>
-                                                        <CardFooter>
-                                                            <Button variant="secondary" size="sm" onClick={() => handleAnalyzeSignal(index)} disabled={analysisState.loading}>
-                                                                {analysisState.loading ? "Analyzing..." : <><Sparkles className="mr-2 h-4 w-4" />Analyze Signal</>}
-                                                            </Button>
-                                                        </CardFooter>
-                                                    </>
-                                                )}
-                                            </Card>
-                                        ))}
-                                        </div>
+                                ) : signal.data ? (
+                                    signal.data.signalType !== 'NO_SIGNAL' ? (
+                                        <Card className={cn(
+                                            "w-full",
+                                            signal.data.signalType === "LONG" && "bg-green-900/20 border-green-500",
+                                            signal.data.signalType === "SHORT" && "bg-red-900/20 border-red-500",
+                                        )}>
+                                            <CardHeader>
+                                                <CardTitle className="flex items-center justify-between">
+                                                    <span>{signal.data.asset.replace('.P', '')} ({signal.data.timeframe})</span>
+                                                    <Badge variant={
+                                                        signal.data.signalType === "LONG" ? "default" : signal.data.signalType === "SHORT" ? "destructive" : "secondary" 
+                                                    } className={cn(
+                                                        signal.data.signalType === "LONG" && "bg-green-500 text-white",
+                                                        signal.data.signalType === "SHORT" && "bg-red-500 text-white",
+                                                    )}>
+                                                        {signal.data.signalType.replace('_', ' ')}
+                                                    </Badge>
+                                                </CardTitle>
+                                                <CardDescription className={cn(
+                                                    "text-sm",
+                                                    signal.data.signalType === "LONG" && "text-green-400",
+                                                    signal.data.signalType === "SHORT" && "text-red-400",
+                                                    signal.data.signalType !== "NO_SIGNAL" && "text-foreground/80"
+                                                )}>{signal.data.reason}</CardDescription>
+                                            </CardHeader>
+                                            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
+                                                    <Label className="text-muted-foreground">Entry Price</Label>
+                                                    <p className="font-bold text-lg">${formatPriceFixed(signal.data.entry)}</p>
+                                                </div>
+                                                <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50">
+                                                    <Label className="text-muted-foreground flex items-center"><ShieldX className="mr-2 h-4 w-4 text-red-500" />Stop Loss</Label>
+                                                    <p className="font-bold text-lg">${formatPriceFixed(signal.data.sl)}</p>
+                                                </div>
+                                                <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50 md:col-span-2">
+                                                    <Label className="text-muted-foreground flex items-center"><Target className="mr-2 h-4 w-4 text-green-500" />Take Profit Targets</Label>
+                                                    <div className="flex gap-4">
+                                                        <p><span className="text-xs text-muted-foreground">TP1:</span> ${formatPriceFixed(signal.data.tp1)}</p>
+                                                        <p><span className="text-xs text-muted-foreground">TP2:</span> ${formatPriceFixed(signal.data.tp2)}</p>
+                                                    </div>
+                                                </div>
+                                            </CardContent>
+                                            <CardFooter>
+                                                <Button variant="secondary" size="sm" onClick={handleAnalyzeSignal} disabled={analysisState.loading}>
+                                                    {analysisState.loading ? "Analyzing..." : <><Sparkles className="mr-2 h-4 w-4" />Analyze Signal</>}
+                                                </Button>
+                                            </CardFooter>
+                                        </Card>
                                     ) : (
                                         <div className="text-center text-sm text-muted-foreground py-10 w-full border rounded-md h-full flex items-center justify-center">
-                                            No active signals found for the '{STRATEGIES.find(s => s.value === selectedStrategy)?.label}' strategy.
+                                           <p className='max-w-md'>{signal.data.reason}</p>
                                         </div>
                                     )
                                 ) : (
                                     <div className="text-center text-sm text-muted-foreground py-10 w-full border rounded-md h-full flex items-center justify-center">
-                                        Select a strategy and click "Scan" to search for trading signals.
+                                        Select a symbol and strategy, then click "Scan" to search for a trading signal.
                                     </div>
                                 )}
                             </ScrollArea>
@@ -311,7 +331,7 @@ export function TradingSignalsSheet() {
                         <div className="pt-4">
                              <Button variant="outline" onClick={() => setCurrentView('list')}>
                                 <ArrowLeft className="mr-2 h-4 w-4" />
-                                Back to Signals
+                                Back to Signal
                             </Button>
                         </div>
                     </>

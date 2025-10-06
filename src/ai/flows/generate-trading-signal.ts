@@ -4,23 +4,17 @@
 /**
  * @fileOverview Generates trading signals based on technical indicators.
  * - generateTradingSignal - Analyzes a single symbol for bullish or bearish signals.
- * - generateAllTradingSignals - Analyzes all watched symbols and returns active signals.
  */
 
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { calculateATR, calculateMACD, calculateSuperTrend, calculateRSI, calculateROC, calculateSAR, calculateChandelierExit, type OHLCV, calculateEMA, calculateTSI, calculateStochastic, calculateSSLChannel, calculateDMI, calculateAwesomeOscillator, calculateVWAP, calculateBXTrender, calculateVortex } from '@/lib/technical-analysis';
 import { calculateSTC } from '@/lib/technical-analysis/stc';
-import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 import { 
     GenerateTradingSignalInputSchema,
     GenerateTradingSignalOutputSchema,
-    AllSignalsInputSchema,
-    AllSignalsOutputSchema,
     type GenerateTradingSignalInput,
     type GenerateTradingSignalOutput,
-    type AllSignalsInput,
-    type AllSignalsOutput,
 } from '@/app/lib/schemas';
 
 
@@ -57,6 +51,8 @@ const VORTEX_PERIOD = 14;
 const STC_LENGTH = 10;
 const STC_FAST_LENGTH = 23;
 const STC_SLOW_LENGTH = 50;
+const ALL_STRATEGIES = ["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator", "STC"] as const;
+
 
 function getBaseUrl() {
     return 'https://fapi.binance.com';
@@ -129,6 +125,47 @@ const generateTradingSignalFlow = ai.defineFlow(
     const latestAtr = atrResults[latestIndex];
 
     switch (strategy) {
+        case "ULTRA_SIGNAL": {
+            if (!latestAtr) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate ATR for Ultra Signal." };
+            }
+            const analysisPromises = ALL_STRATEGIES.map(strat =>
+                generateTradingSignalFlow({ symbol, timeframe, strategy: strat })
+            );
+            const results = await Promise.all(analysisPromises);
+            
+            const longSignals = results.filter(r => r.signalType === "LONG").length;
+            const shortSignals = results.filter(r => r.signalType === "SHORT").length;
+            const totalSignals = longSignals + shortSignals;
+            
+            const consensusThreshold = 0.7; // 70% consensus needed
+
+            if (totalSignals > 0 && longSignals / totalSignals >= consensusThreshold) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price - (latestAtr * 2);
+                const risk = entry_price - sl;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                return {
+                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price,
+                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                    reason: `Ultra Signal Consensus: ${longSignals}/${totalSignals} strategies indicate LONG.`
+                };
+            }
+            
+            if (totalSignals > 0 && shortSignals / totalSignals >= consensusThreshold) {
+                const entry_price = latestCandle.close;
+                const sl = entry_price + (latestAtr * 2);
+                const risk = sl - entry_price;
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                return {
+                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
+                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                    reason: `Ultra Signal Consensus: ${shortSignals}/${totalSignals} strategies indicate SHORT.`
+                };
+            }
+            
+            return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: `No strong consensus found (${longSignals} LONG, ${shortSignals} SHORT).` };
+        }
         case "SUPER_SIGNAL": {
             if (ohlcv.length < EMA_SLOW_PERIOD) {
                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Super Signal." };
@@ -845,37 +882,5 @@ const generateTradingSignalFlow = ai.defineFlow(
     }
 
     return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Trading conditions were not met." };
-  }
-);
-
-
-// --- Flow to scan all symbols ---
-
-export async function generateAllTradingSignals(input: AllSignalsInput): Promise<AllSignalsOutput> {
-  return generateAllTradingSignalsFlow(input);
-}
-
-const generateAllTradingSignalsFlow = ai.defineFlow(
-  {
-    name: 'generateAllTradingSignalsFlow',
-    inputSchema: AllSignalsInputSchema,
-    outputSchema: AllSignalsOutputSchema,
-  },
-  async ({ strategy, timeframe }) => {
-    console.log(`Starting scan of ${SYMBOLS_TO_WATCH.length} symbols using ${strategy} strategy on ${timeframe} timeframe.`);
-    
-    const analysisPromises = SYMBOLS_TO_WATCH.map(symbol => 
-      generateTradingSignalFlow({ symbol, timeframe: timeframe || '1h', strategy: strategy || 'MACD' })
-    );
-
-    const results = await Promise.all(analysisPromises);
-
-    const activeSignals = results.filter(result => result.signalType !== 'NO_SIGNAL');
-    
-    console.log(`Scan complete. Found ${activeSignals.length} active signals.`);
-    
-    return {
-      signals: activeSignals,
-    };
   }
 );
