@@ -216,7 +216,7 @@ export function Dashboard() {
     });
     
     alertCountRef.current = allAlerts.length;
-  }, [allAlerts, isClient, toast, handleToastClick]);
+  }, [allAlerts.length, isClient, toast, handleToastClick]);
 
 
   const processPriceData = useCallback((data: MiniTicker[]) => {
@@ -225,75 +225,72 @@ export function Dashboard() {
 
     setPrices(prevPrices => {
       const nextPrices = { ...prevPrices };
-      for (const ticker of data) {
-        const symbol = ticker.s + '.P';
-        if (SYMBOLS_TO_WATCH.includes(symbol)) {
-          const newPrice = parseFloat(ticker.c);
-          const oldPriceData = prevPrices[symbol];
-          const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
-          if (oldPrice !== newPrice) {
-            const change = ((newPrice - oldPrice) / oldPrice) * 100;
-            nextPrices[symbol] = { current: newPrice, change, previous: oldPrice };
-          } else if (!oldPriceData) {
-            nextPrices[symbol] = { current: newPrice, change: 0, previous: newPrice };
+      let alertsHaveChanged = false;
+
+      // We will update alerts and history inside this single state updater
+      // to ensure we are working with a consistent state.
+      setAlerts(prevAlerts => {
+        let nextAlerts = { ...prevAlerts };
+
+        setPriceHistory(prevHistory => {
+          const nextHistory = { ...prevHistory };
+
+          for (const ticker of data) {
+            const symbol = ticker.s + '.P';
+            if (!SYMBOLS_TO_WATCH.includes(symbol)) continue;
+
+            const newPrice = parseFloat(ticker.c);
+            const oldPriceData = prevPrices[symbol]; // CORRECT: Use prevPrices from the outer scope
+            const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
+
+            // 1. Update Prices
+            if (oldPrice !== newPrice) {
+              const change = ((newPrice - oldPrice) / oldPrice) * 100;
+              nextPrices[symbol] = { current: newPrice, change, previous: oldPrice };
+            } else if (!oldPriceData) {
+              nextPrices[symbol] = { current: newPrice, change: 0, previous: newPrice };
+            }
+
+            // 2. Check for and Update Alerts
+            if (oldPrice !== newPrice) {
+              const change = ((newPrice - oldPrice) / oldPrice) * 100;
+              const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
+
+              if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+                lastAlertTimestampsRef.current[symbol] = now;
+                const newAlert: Alert = {
+                  id: `${symbol}_${now}_${Math.random()}`,
+                  symbol,
+                  percent: change,
+                  old: oldPrice,
+                  new: newPrice,
+                  time: currentTime,
+                };
+                if (!nextAlerts[symbol]) {
+                  nextAlerts[symbol] = [];
+                }
+                nextAlerts[symbol].unshift(newAlert);
+                alertsHaveChanged = true;
+              }
+            }
+            
+            // 3. Update Price History
+            if (!nextHistory[symbol]) nextHistory[symbol] = [];
+            nextHistory[symbol].push({ time: currentTime, price: newPrice });
+            if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
+              nextHistory[symbol].shift();
+            }
           }
-        }
-      }
+          return nextHistory;
+        });
+
+        // Only return a new object if alerts actually changed
+        return alertsHaveChanged ? nextAlerts : prevAlerts;
+      });
+      
       return nextPrices;
     });
-
-    setAlerts(prevAlerts => {
-        let updatedAlerts = { ...prevAlerts };
-        let hasNewAlerts = false;
-
-        for (const ticker of data) {
-            const symbol = ticker.s + '.P';
-            if (SYMBOLS_TO_WATCH.includes(symbol)) {
-                const newPrice = parseFloat(ticker.c);
-                const oldPriceData = prices[symbol]; // Use the most recent state for calculation
-                const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
-
-                if (oldPrice !== newPrice) {
-                    const change = ((newPrice - oldPrice) / oldPrice) * 100;
-                    const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
-
-                    if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
-                        lastAlertTimestampsRef.current[symbol] = now; // Atomic update
-                        const newAlert: Alert = {
-                            id: `${symbol}_${now}_${Math.random()}`,
-                            symbol,
-                            percent: change,
-                            old: oldPrice,
-                            new: newPrice,
-                            time: currentTime,
-                        };
-
-                        if (!updatedAlerts[symbol]) {
-                            updatedAlerts[symbol] = [];
-                        }
-                        updatedAlerts[symbol].unshift(newAlert);
-                        hasNewAlerts = true;
-                    }
-                }
-            }
-        }
-        return hasNewAlerts ? updatedAlerts : prevAlerts;
-    });
-
-    setPriceHistory(prevHistory => {
-        const nextHistory = { ...prevHistory };
-        for (const ticker of data) {
-            const symbol = ticker.s + '.P';
-            if (SYMBOLS_TO_WATCH.includes(symbol)) {
-                const newPrice = parseFloat(ticker.c);
-                if (!nextHistory[symbol]) nextHistory[symbol] = [];
-                nextHistory[symbol].push({ time: currentTime, price: newPrice });
-                if (nextHistory[symbol].length > MAX_HISTORY_POINTS) nextHistory[symbol].shift();
-            }
-        }
-        return nextHistory;
-    });
-  }, [prices]);
+  }, []); // No dependencies needed, as we use functional updates for everything.
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
