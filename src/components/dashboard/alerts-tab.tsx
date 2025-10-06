@@ -63,7 +63,7 @@ export function AlertsTab({ allAlerts, symbolSearch, setSymbolSearch, setAlerts,
                         <div className="space-y-4">
                             {filteredAlerts.map((alert, index) => (
                                 <div 
-                                    key={alert.id}
+                                    key={`${alert.id}-${index}`}
                                     className="flex items-start gap-4 p-3 rounded-md hover:bg-muted cursor-pointer transition-colors animate-fade-in-up"
                                     style={{ animationDelay: `${index * 50}ms` }}
                                     onClick={() => onAlertClick(alert.symbol)}
@@ -89,5 +89,3 @@ export function AlertsTab({ allAlerts, symbolSearch, setSymbolSearch, setAlerts,
         </Card>
     );
 }
-
-    
