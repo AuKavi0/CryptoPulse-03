@@ -129,47 +129,6 @@ const generateTradingSignalFlow = ai.defineFlow(
     const latestAtr = atrResults[latestIndex];
 
     switch (strategy) {
-        case "ULTRA_SIGNAL": {
-            if (!latestAtr) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate ATR for risk management." };
-            }
-            const strategies: GenerateTradingSignalInput['strategy'][] = ["MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator", "STC"];
-            const signals = await Promise.all(
-                strategies.map(s => generateTradingSignalFlow({ symbol, timeframe, strategy: s }))
-            );
-
-            const longSignals = signals.filter(s => s.signalType === 'LONG').length;
-            const shortSignals = signals.filter(s => s.signalType === 'SHORT').length;
-            const totalSignals = strategies.length;
-
-            const consensusThreshold = 0.7; // 70%
-
-            if (longSignals / totalSignals >= consensusThreshold) {
-                const entry_price = latestCandle.close;
-                const sl = entry_price - (latestAtr * 2);
-                const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
-                return {
-                    signalType: "LONG", asset: symbol, timeframe, entry: entry_price,
-                    tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `Ultra Signal: Bullish consensus with ${longSignals}/${totalSignals} indicators.`
-                };
-            }
-
-            if (shortSignals / totalSignals >= consensusThreshold) {
-                const entry_price = latestCandle.close;
-                const sl = entry_price + (latestAtr * 2);
-                const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
-                return {
-                    signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
-                    tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `Ultra Signal: Bearish consensus with ${shortSignals}/${totalSignals} indicators.`
-                };
-            }
-
-            return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: `No strong consensus found (Long: ${longSignals}, Short: ${shortSignals}).` };
-        }
         case "SUPER_SIGNAL": {
             if (ohlcv.length < EMA_SLOW_PERIOD) {
                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Super Signal." };

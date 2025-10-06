@@ -39,7 +39,7 @@ The signal is for **{{asset}}** on the **{{timeframe}}** timeframe.
 - **Take Profit 2**: {{tp2}}
 - **Stop Loss**: {{sl}}
 
-Your analysis should be a single JSON object with one key: "analysis". The value should be a multi-paragraph string formatted with markdown, starting with a '### Signal Logic' heading.
+Your analysis should be a multi-paragraph string formatted with markdown, starting with a '### Signal Logic' heading.
 
 ### Signal Logic
 Start by clearly explaining what the "{{reason}}" means in simple terms. For example, if it's a 'Bullish MACD crossover', explain that short-term momentum is increasing relative to long-term momentum, suggesting a potential shift in trend.
@@ -75,6 +75,6 @@ const analyzeTradingSignalFlow = ai.defineFlow(
         return { analysis: "No signal was generated, so no analysis can be provided." };
     }
     const { output } = await analysisPrompt(input);
-    return output!;
+    return { analysis: output?.analysis.replace(/"analysis":\s*"(.*)"/s, '$1').trim().replace(/^"|"$/g, '').replace(/\\n/g, '\n').replace(/\\"/g, '"') || "Failed to parse analysis." };
   }
 );
