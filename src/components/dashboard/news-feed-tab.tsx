@@ -48,3 +48,5 @@ export function NewsFeedTab({ newsFeed, fetchNews }: NewsFeedTabProps) {
         </Card>
     );
 }
+
+    

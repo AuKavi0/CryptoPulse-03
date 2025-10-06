@@ -236,6 +236,7 @@ export function Dashboard() {
   const thresholdRef = useRef(threshold);
   const alertCountRef = useRef(0);
   const dataQueueRef = useRef<MiniTicker[]>([]);
+  const wsRef = useRef<WebSocket | null>(null);
 
 
   useEffect(() => {
@@ -264,8 +265,8 @@ export function Dashboard() {
 
       const itemsToProcess = dataQueueRef.current.splice(0, dataQueueRef.current.length);
       
-      let nextPrices = { ...prices };
-      let nextHistory = { ...priceHistory };
+      const nextPrices: Record<string, PriceData> = {};
+      const nextHistory: Record<string, {time: string, price: number}[]> = {};
       const newAlerts: Alert[] = [];
 
       itemsToProcess.forEach(item => {
@@ -275,23 +276,23 @@ export function Dashboard() {
         const newPrice = parseFloat(item.c);
         const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
         
-        // Update Prices
-        const oldPriceData = nextPrices[symbol];
-        const change = oldPriceData ? ((newPrice - oldPriceData.current) / oldPriceData.current) * 100 : 0;
+        const oldPriceData = prices[symbol] ?? previousPricesRef.current[symbol];
+        const oldPriceForCalc = typeof oldPriceData === 'object' ? oldPriceData.current : oldPriceData;
+        
+        const change = oldPriceForCalc ? ((newPrice - oldPriceForCalc) / oldPriceForCalc) * 100 : 0;
+        
         nextPrices[symbol] = {
             current: newPrice,
             change: change,
-            previous: oldPriceData?.current ?? newPrice,
+            previous: oldPriceForCalc ?? newPrice,
         };
 
-        // Update History
-        if (!nextHistory[symbol]) nextHistory[symbol] = [];
+        if (!nextHistory[symbol]) nextHistory[symbol] = priceHistory[symbol] ? [...priceHistory[symbol]] : [];
         nextHistory[symbol].push({ time: currentTime, price: newPrice });
         if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
           nextHistory[symbol].shift();
         }
 
-        // Check for Alerts
         const oldPriceForAlert = previousPricesRef.current[symbol];
         if (oldPriceForAlert && oldPriceForAlert !== newPrice) {
             const changePercent = ((newPrice - oldPriceForAlert) / oldPriceForAlert) * 100;
@@ -313,8 +314,8 @@ export function Dashboard() {
         previousPricesRef.current[symbol] = newPrice;
       });
 
-      if (Object.keys(nextPrices).length > 0) setPrices(nextPrices);
-      if (Object.keys(nextHistory).length > 0) setPriceHistory(nextHistory);
+      if (Object.keys(nextPrices).length > 0) setPrices(prev => ({...prev, ...nextPrices}));
+      if (Object.keys(nextHistory).length > 0) setPriceHistory(prev => ({...prev, ...nextHistory}));
       
       if (newAlerts.length > 0) {
         setAlerts(prevAlerts => {
@@ -399,12 +400,13 @@ export function Dashboard() {
   useEffect(() => { if (isClient) localStorage.setItem('cryptoPulseFavorites', JSON.stringify(favorites)); }, [favorites, isClient]);
 
   useEffect(() => {
-    if (!isClient) return;
+    if (!isClient || wsRef.current) return;
 
     const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@miniTicker`).join('/');
     const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
-
+    
     const ws = new WebSocket(wsUrl);
+    wsRef.current = ws;
 
     ws.onmessage = (event) => {
         const message: MiniTickerStream = JSON.parse(event.data);
@@ -418,9 +420,16 @@ export function Dashboard() {
             variant: "destructive"
         });
     };
+    
+    ws.onclose = () => {
+        // console.log("WebSocket closed");
+    };
 
     return () => {
-        ws.close();
+        if (wsRef.current) {
+            wsRef.current.close();
+            wsRef.current = null;
+        }
     };
 }, [isClient, processPriceData, toast]);
 
@@ -488,9 +497,11 @@ export function Dashboard() {
         const topics = ["Meme coin hype", "Solana ecosystem", "Base chain narrative", "AI-related crypto tokens", "Upcoming token unlocks", "Influencer mentions"];
         const result = await getNewsFeed({ topics, sourceUrl: "https://www.binance.com/en/support/announcement/list/48" });
         if (result.articles.length === 0) {
+          setNewsFeed({ loading: false, articles: [] });
           toast({ title: "No News Found", description: "The AI didn't find any relevant news this time. Try again later.", variant: "default" });
+        } else {
+          setNewsFeed({ loading: false, articles: result.articles });
         }
-        setNewsFeed({ loading: false, articles: result.articles });
     } catch (error) {
         console.error("Error fetching news:", error);
         toast({ title: "Error Fetching News", description: "Could not generate news feed from AI.", variant: "destructive" });
@@ -562,3 +573,5 @@ export function Dashboard() {
     </div>
   );
 }
+
+    
