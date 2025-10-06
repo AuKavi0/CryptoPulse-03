@@ -252,71 +252,70 @@ export function Dashboard() {
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
     setPrices(prevPrices => {
-      const nextPrices = { ...prevPrices };
-      let alertsHaveChanged = false;
+        const nextPrices = { ...prevPrices };
+        let newAlerts: Alert[] = [];
 
-      // We will update alerts and history inside this single state updater
-      // to ensure we are working with a consistent state.
-      setAlerts(prevAlerts => {
-        let nextAlerts = { ...prevAlerts };
-
-        setPriceHistory(prevHistory => {
-          const nextHistory = { ...prevHistory };
-
-          for (const ticker of data) {
+        for (const ticker of data) {
             const symbol = ticker.s + '.P';
             if (!SYMBOLS_TO_WATCH.includes(symbol)) continue;
 
             const newPrice = parseFloat(ticker.c);
-            const oldPriceData = prevPrices[symbol]; // CORRECT: Use prevPrices from the outer scope
+            const oldPriceData = prevPrices[symbol];
             const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
 
             // 1. Update Prices
             if (oldPrice !== newPrice) {
-              const change = ((newPrice - oldPrice) / oldPrice) * 100;
-              nextPrices[symbol] = { current: newPrice, change, previous: oldPrice };
+                const change = ((newPrice - oldPrice) / oldPrice) * 100;
+                nextPrices[symbol] = { current: newPrice, change, previous: oldPrice };
             } else if (!oldPriceData) {
-              nextPrices[symbol] = { current: newPrice, change: 0, previous: newPrice };
+                nextPrices[symbol] = { current: newPrice, change: 0, previous: newPrice };
             }
 
-            // 2. Check for and Update Alerts
+            // 2. Check for and queue new alerts
             if (oldPrice !== newPrice) {
-              const change = ((newPrice - oldPrice) / oldPrice) * 100;
-              const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
+                const change = ((newPrice - oldPrice) / oldPrice) * 100;
+                const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
 
-              if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
-                lastAlertTimestampsRef.current[symbol] = now;
-                const newAlert: Alert = {
-                  id: `${symbol}_${now}_${Math.random()}`,
-                  symbol,
-                  percent: change,
-                  old: oldPrice,
-                  new: newPrice,
-                  time: currentTime,
-                };
-                if (!nextAlerts[symbol]) {
-                  nextAlerts[symbol] = [];
+                if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+                    lastAlertTimestampsRef.current[symbol] = now;
+                    newAlerts.push({
+                        id: `${symbol}_${now}_${Math.random()}`,
+                        symbol,
+                        percent: change,
+                        old: oldPrice,
+                        new: newPrice,
+                        time: currentTime,
+                    });
                 }
-                nextAlerts[symbol].unshift(newAlert);
-                alertsHaveChanged = true;
-              }
             }
-            
-            // 3. Update Price History
-            if (!nextHistory[symbol]) nextHistory[symbol] = [];
-            nextHistory[symbol].push({ time: currentTime, price: newPrice });
-            if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
-              nextHistory[symbol].shift();
-            }
-          }
-          return nextHistory;
-        });
 
-        // Only return a new object if alerts actually changed
-        return alertsHaveChanged ? nextAlerts : prevAlerts;
-      });
-      
-      return nextPrices;
+            // 3. Update Price History atomically
+            setPriceHistory(prevHistory => {
+                const nextHistory = { ...prevHistory };
+                if (!nextHistory[symbol]) nextHistory[symbol] = [];
+                nextHistory[symbol].push({ time: currentTime, price: newPrice });
+                if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
+                    nextHistory[symbol].shift();
+                }
+                return nextHistory;
+            });
+        }
+        
+        // 4. Update Alerts atomically
+        if (newAlerts.length > 0) {
+            setAlerts(prevAlerts => {
+                const nextAlerts = { ...prevAlerts };
+                newAlerts.forEach(alert => {
+                    if (!nextAlerts[alert.symbol]) {
+                        nextAlerts[alert.symbol] = [];
+                    }
+                    nextAlerts[alert.symbol].unshift(alert);
+                });
+                return nextAlerts;
+            });
+        }
+
+        return nextPrices;
     });
   }, []); 
 
@@ -535,3 +534,4 @@ export function Dashboard() {
     </div>
   );
 }
+
