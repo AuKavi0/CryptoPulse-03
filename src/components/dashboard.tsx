@@ -189,7 +189,6 @@ export function Dashboard() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [activeView, setActiveView] = useState('dashboard');
   
-  const lastAlertCountRef = useRef(0);
   const lastAlertTimestampsRef = useRef<Record<string, number>>({});
   const thresholdRef = useRef(threshold);
 
@@ -201,7 +200,12 @@ export function Dashboard() {
   
   const allAlerts = useMemo(() => Object.values(alerts).flat(), [alerts]);
 
-  const processPriceData = (data: MiniTicker[]) => {
+  const handleToastClick = useCallback((symbol: string) => {
+    setSelectedChartSymbol(symbol);
+    setActiveView('alerts');
+  }, []);
+
+  const processPriceData = useCallback((data: MiniTicker[]) => {
     const now = Date.now();
     const newGeneratedAlerts: Alert[] = [];
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -242,6 +246,14 @@ export function Dashboard() {
             });
             return updatedAlerts;
         });
+
+        newGeneratedAlerts.forEach(alert => {
+            toast({
+              title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
+              description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+              onClick: () => handleToastClick(alert.symbol)
+            });
+        });
     }
 
     setPriceHistory(prevHistory => {
@@ -257,7 +269,7 @@ export function Dashboard() {
         }
         return nextHistory;
     });
-  };
+  }, [handleToastClick, toast]);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -297,18 +309,10 @@ export function Dashboard() {
     ws.onmessage = (event) => processPriceData(JSON.parse(event.data));
     ws.onerror = () => toast({ title: "WebSocket Error", variant: "destructive" });
     return () => ws.close();
-  }, [isClient, toast]);
+  }, [isClient, toast, processPriceData]);
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
   const handleSymbolClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('price-chart'); };
-  const handleToastClick = useCallback((symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alerts'); }, []);
-
-  useEffect(() => {
-    if (!isClient || allAlerts.length <= lastAlertCountRef.current) return;
-    const latestAlert = [...allAlerts].sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())[0];
-    if (latestAlert) toast({ title: `🚨 Price Alert: ${latestAlert.symbol.replace('.P', '')}`, description: `Change of ${latestAlert.percent.toFixed(2)}% detected.`, onClick: () => handleToastClick(latestAlert.symbol) });
-    lastAlertCountRef.current = allAlerts.length;
-  }, [allAlerts.length, toast, handleToastClick, isClient]);
 
   const handleSummarize = async () => {
     if (allAlerts.length === 0) { toast({ title: "No data to summarize", variant: "destructive" }); return; }
@@ -368,3 +372,5 @@ export function Dashboard() {
     </div>
   );
 }
+
+    
