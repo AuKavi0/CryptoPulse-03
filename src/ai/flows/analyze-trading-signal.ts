@@ -19,9 +19,8 @@ import {
 } from '@/app/lib/schemas';
 
 
-export async function analyzeTradingSignal(input: AnalyzeTradingSignalInput): Promise<string> {
-  const result = await analyzeTradingSignalFlow(input);
-  return result.analysis;
+export async function analyzeTradingSignal(input: AnalyzeTradingSignalInput): Promise<AnalyzeTradingSignalOutput> {
+  return await analyzeTradingSignalFlow(input);
 }
 
 
@@ -74,7 +73,22 @@ const analyzeTradingSignalFlow = ai.defineFlow(
     if (input.signalType === 'NO_SIGNAL') {
         return { analysis: "No signal was generated, so no analysis can be provided." };
     }
-    const { output } = await analysisPrompt(input);
-    return { analysis: output?.analysis.replace(/"analysis":\s*"(.*)"/s, '$1').trim().replace(/^"|"$/g, '').replace(/\\n/g, '\n').replace(/\\"/g, '"') || "Failed to parse analysis." };
+    
+    try {
+        const { output } = await analysisPrompt(input);
+
+        if (!output) {
+            throw new Error("AI model returned no output.");
+        }
+        
+        // The output from the prompt is already a parsed JSON object
+        // matching AnalyzeTradingSignalOutputSchema. No manual parsing is needed.
+        return output;
+        
+    } catch (e: any) {
+        console.error("Error in analyzeTradingSignalFlow:", e);
+        return { analysis: `An error occurred during analysis: ${e.message || "Unknown error."}` };
+    }
   }
 );
+

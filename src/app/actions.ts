@@ -18,7 +18,8 @@ import {
     type GenerateTradingSignalInput,
     type GenerateTradingSignalOutput,
     type AllSignalsInput,
-    type AnalyzeTradingSignalInput
+    type AnalyzeTradingSignalInput,
+    type AnalyzeTradingSignalOutput
 } from '@/app/lib/schemas';
 
 
@@ -69,15 +70,15 @@ export async function getAllTradingSignals(input: AllSignalsInput): Promise<Gene
     return result.signals;
 }
 
-export async function getSignalAnalysis(input: AnalyzeTradingSignalInput): Promise<string> {
+export async function getSignalAnalysis(input: AnalyzeTradingSignalInput): Promise<AnalyzeTradingSignalOutput> {
     if (!process.env.GEMINI_API_KEY) {
         throw new Error("The GEMINI_API_KEY environment variable is not set.");
     }
     try {
         const result = await analyzeTradingSignal(input);
-        return result.analysis;
+        return result;
     } catch (e: any) {
         console.error("Error getting signal analysis:", e);
-        return "An error occurred while analyzing the signal. Please try again.";
+        return { analysis: "An error occurred while analyzing the signal. Please try again." };
     }
 }

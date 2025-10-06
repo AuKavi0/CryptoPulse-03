@@ -26,12 +26,6 @@ type SignalWithAnalysis = GenerateTradingSignalOutput & {
     analysisText?: string | null;
 };
 
-type AllSignalsState = {
-    loading: boolean;
-    data: SignalWithAnalysis[] | null;
-    error: string | null;
-};
-
 type AnalysisState = {
     signal: SignalWithAnalysis | null;
     analysisText: string | null;
@@ -116,7 +110,7 @@ export function TradingSignalsSheet() {
 
         try {
             const analysisResult = await getSignalAnalysis(signalToAnalyze);
-            const analysisText = analysisResult;
+            const analysisText = analysisResult.analysis;
             
             setAllSignals(prev => {
                 if (!prev.data) return prev;
