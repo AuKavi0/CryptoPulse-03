@@ -64,10 +64,11 @@ export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolC
             <CardContent className="flex-grow p-0">
                 <ScrollArea className="h-[calc(100vh-340px)]">
                     <div className="grid grid-cols-1 gap-4 p-6 pt-0">
-                        {filteredSymbols.map(symbol => (
+                        {filteredSymbols.map((symbol, index) => (
                             <Card 
                                 key={symbol} 
-                                className="bg-card/50"
+                                className="bg-card/50 transition-transform transform hover:scale-[1.02] hover:shadow-lg"
+                                style={{ animation: `fade-in-up 0.5s ease-out forwards`, animationDelay: `${index * 20}ms`, opacity: 0 }}
                             >
                                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                                     <div 

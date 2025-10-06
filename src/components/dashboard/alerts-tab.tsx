@@ -61,10 +61,11 @@ export function AlertsTab({ allAlerts, symbolSearch, setSymbolSearch, setAlerts,
                         <div className="text-center text-muted-foreground py-10 border rounded-md">No alerts triggered yet.</div>
                     ) : (
                         <div className="space-y-4">
-                            {filteredAlerts.map((alert) => (
+                            {filteredAlerts.map((alert, index) => (
                                 <div 
                                     key={alert.id}
-                                    className="flex items-start gap-4 p-2 rounded-md hover:bg-muted cursor-pointer transition-colors"
+                                    className="flex items-start gap-4 p-2 rounded-md hover:bg-muted cursor-pointer transition-colors animate-fade-in-up"
+                                    style={{ animationDelay: `${index * 50}ms` }}
                                     onClick={() => onAlertClick(alert.symbol)}
                                 >
                                     <span className={cn("flex h-8 w-8 items-center justify-center rounded-full", alert.percent > 0 ? "bg-green-100 dark:bg-green-900/50 text-green-600 dark:text-green-400" : "bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-400")}>
