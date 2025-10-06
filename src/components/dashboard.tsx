@@ -205,7 +205,7 @@ export function Dashboard() {
   useEffect(() => {
     if (!isClient || allAlerts.length <= alertCountRef.current) return;
 
-    const newAlerts = allAlerts.slice(0, allAlerts.length - alertCountRef.current);
+    const newAlerts = allAlerts.slice(alertCountRef.current);
     
     newAlerts.forEach(alert => {
         toast({
@@ -241,6 +241,8 @@ export function Dashboard() {
                     const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
                     if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
                          newGeneratedAlerts.push({ id: `${symbol}_${now}_${Math.random()}`, symbol, percent: change, old: oldPrice, new: newPrice, time: currentTime });
+                         // CRITICAL: Update the ref immediately to prevent race conditions
+                         lastAlertTimestampsRef.current[symbol] = now;
                     }
 
                 } else if (!oldPriceData) {
@@ -255,8 +257,6 @@ export function Dashboard() {
                 newGeneratedAlerts.forEach(alert => {
                     if (!updatedAlerts[alert.symbol]) updatedAlerts[alert.symbol] = [];
                     updatedAlerts[alert.symbol].unshift(alert);
-                    // CRITICAL: Update the ref here, inside the state updater
-                    lastAlertTimestampsRef.current[alert.symbol] = now;
                 });
                 return updatedAlerts;
             });
@@ -384,3 +384,5 @@ export function Dashboard() {
     </div>
   );
 }
+
+    
