@@ -20,6 +20,7 @@ import { LivePriceList } from './dashboard/live-price-list';
 import { AlertsTab } from './dashboard/alerts-tab';
 import { ChartPanel } from './dashboard/chart-panel';
 import { TradingSignalsSheet } from './dashboard/trading-signals-sheet';
+import { NewsFeedTab } from './dashboard/news-feed-tab';
 import { GenerateTradingSignalInput, type GenerateTradingSignalOutput } from '@/app/lib/schemas';
 
 const MAX_HISTORY_POINTS = 720;
@@ -105,6 +106,8 @@ function MainContent({ activeView, ...props }: any) {
       return <ChartPanel {...props.alertChartProps} />;
     case 'signals':
         return <TradingSignalsSheet {...props.tradingSignalsProps} />;
+    case 'news':
+        return <NewsFeedTab />;
     default:
       return <DashboardView {...props} />;
   }
@@ -245,7 +248,7 @@ export function Dashboard() {
       });
       alertCountRef.current = allAlerts.length;
     }
-  }, [allAlerts.length, isClient, toast, handleToastClick]);
+  }, [allAlerts, isClient, toast, handleToastClick]);
 
 
   const processPriceData = useCallback((data: MiniTicker[]) => {

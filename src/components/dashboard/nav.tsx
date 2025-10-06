@@ -7,14 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Skeleton } from "@/components/ui/skeleton";
-import { getNewsFeed } from "@/app/actions";
-import { type NewsArticle } from '@/app/lib/schemas';
 import { useToast } from "@/hooks/use-toast";
-import { useState, useCallback } from "react";
-import { LayoutDashboard, LineChart, Bell, TrendingUp, Newspaper, AlertCircle, Building2, Clock, BarChart, PanelLeft, Moon, Sun } from 'lucide-react';
+import { useState } from "react";
+import { LayoutDashboard, LineChart, Bell, TrendingUp, Newspaper, AlertCircle, BarChart, PanelLeft, Moon, Sun } from 'lucide-react';
 import { useTheme } from "next-themes";
 
 interface AppNavigationProps {
@@ -26,21 +21,7 @@ interface AppNavigationProps {
 
 export function AppNavigation({ activeView, setActiveView, threshold, setThreshold }: AppNavigationProps) {
     const { setTheme, theme } = useTheme();
-    const [newsFeed, setNewsFeed] = useState<{ loading: boolean, articles: NewsArticle[] }>({ loading: false, articles: [] });
     const { toast } = useToast();
-
-    const fetchNews = useCallback(async () => {
-        setNewsFeed({ loading: true, articles: [] });
-        try {
-            const topics = ["Meme coin hype", "Solana ecosystem", "Base chain narrative", "AI-related crypto tokens", "Upcoming token unlocks", "Influencer mentions"];
-            const result = await getNewsFeed({ topics, sourceUrl: "https://www.binance.com/en/support/announcement/list/48" });
-            setNewsFeed({ loading: false, articles: result.articles });
-        } catch (error) {
-            console.error("Error fetching news:", error);
-            toast({ title: "Error Fetching News", description: "Could not generate news feed from AI.", variant: "destructive" });
-            setNewsFeed({ loading: false, articles: [] });
-        }
-    }, [toast]);
 
     return (
         <Sidebar>
@@ -91,38 +72,10 @@ export function AppNavigation({ activeView, setActiveView, threshold, setThresho
                     <SidebarGroup>
                          <SidebarGroupLabel>AI Tools</SidebarGroupLabel>
                          <SidebarMenuItem>
-                            <Dialog onOpenChange={(open) => open && fetchNews()}>
-                                <DialogTrigger asChild>
-                                    <SidebarMenuButton tooltip="News Feed">
-                                        <Newspaper />
-                                        <span>News Feed</span>
-                                    </SidebarMenuButton>
-                                </DialogTrigger>
-                                <DialogContent className="sm:max-w-md">
-                                    <DialogHeader>
-                                        <DialogTitle>Crypto Intelligence Feed</DialogTitle>
-                                        <DialogDescription>AI-generated news and analysis about potential market-moving events.</DialogDescription>
-                                    </DialogHeader>
-                                    <ScrollArea className="h-[60vh] mt-4 pr-4">
-                                        {newsFeed.loading ? (
-                                            <div className="space-y-6">{[...Array(3)].map((_, i) => (<div key={i} className="space-y-2"><Skeleton className="h-5 w-4/5" /><Skeleton className="h-4 w-1/2" /><Skeleton className="h-16 w-full" /></div>))}</div>
-                                        ) : newsFeed.articles.length > 0 ? (
-                                            <div className="space-y-6">
-                                                {newsFeed.articles.map((article, index) => (
-                                                    <div key={index} className="space-y-2 border-b pb-4">
-                                                        <h3 className="font-semibold text-lg">{article.headline}</h3>
-                                                        <div className="flex items-center text-xs text-muted-foreground gap-4">
-                                                            <div className="flex items-center gap-1.5"><Building2 className="h-3 w-3" /><span>{article.source}</span></div>
-                                                            <div className="flex items-center gap-1.5"><Clock className="h-3 w-3" /><span>{article.publishedDate}</span></div>
-                                                        </div>
-                                                        <p className="text-sm text-foreground/80">{article.summary}</p>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        ) : ( <div className="text-center text-muted-foreground py-10"><p>No news available. Try refreshing.</p></div> )}
-                                    </ScrollArea>
-                                </DialogContent>
-                            </Dialog>
+                            <SidebarMenuButton onClick={() => setActiveView('news')} isActive={activeView === 'news'} tooltip="News Feed">
+                                <Newspaper />
+                                <span>News Feed</span>
+                            </SidebarMenuButton>
                         </SidebarMenuItem>
                         <SidebarMenuItem>
                            <SidebarMenuButton onClick={() => setActiveView('signals')} isActive={activeView === 'signals'} tooltip="Trading Signals">
