@@ -21,6 +21,7 @@ interface LivePriceListProps {
     onSymbolClick: (symbol: string) => void;
     favorites: string[];
     onToggleFavorite: (symbol: string) => void;
+    filterFavorites?: boolean;
 }
 
 const formatPrice = (price: number) => {
@@ -30,7 +31,6 @@ const formatPrice = (price: number) => {
     return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
-// Memoized component for a single price item to prevent unnecessary re-renders
 const PriceItem = React.memo(function PriceItem({
     symbol,
     priceData,
@@ -93,22 +93,40 @@ const PriceItem = React.memo(function PriceItem({
     );
 });
 
-
-export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolClick, favorites, onToggleFavorite }: LivePriceListProps) {
-    const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
+export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolClick, favorites, onToggleFavorite, filterFavorites = false }: LivePriceListProps) {
+    const [showFavoritesOnly, setShowFavoritesOnly] = useState(filterFavorites);
 
     const filteredSymbols = useMemo(() => {
-        let symbols = showFavoritesOnly ? favorites : SYMBOLS_TO_WATCH;
+        let symbols = (showFavoritesOnly || filterFavorites) ? favorites : SYMBOLS_TO_WATCH;
+        if (filterFavorites) return symbols; // For dashboard view, don't use the text search
         return symbols.filter(symbol => 
           symbol.toLowerCase().includes(symbolSearch.toLowerCase())
         );
-      }, [symbolSearch, showFavoritesOnly, favorites]);
+      }, [symbolSearch, showFavoritesOnly, favorites, filterFavorites]);
       
+    if (filterFavorites) {
+        return (
+             <div className="grid grid-cols-1 gap-4">
+                {filteredSymbols.map((symbol, index) => (
+                    <PriceItem
+                        key={symbol}
+                        symbol={symbol}
+                        priceData={prices[symbol]}
+                        isFavorite={favorites.includes(symbol)}
+                        onSymbolClick={onSymbolClick}
+                        onToggleFavorite={onToggleFavorite}
+                        animationDelay={`${index * 20}ms`}
+                    />
+                ))}
+            </div>
+        )
+    }
+
     return (
         <Card className="h-full flex flex-col">
             <CardHeader>
                 <CardTitle>Live Prices</CardTitle>
-                <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols.</CardDescription>
+                <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols. Click a symbol to see its real-time chart.</CardDescription>
                 <div className="flex flex-col gap-2 pt-2">
                     <div className="relative">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -126,8 +144,8 @@ export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolC
                 </div>
             </CardHeader>
             <CardContent className="flex-grow p-0">
-                <ScrollArea className="h-[calc(100vh-340px)]">
-                    <div className="grid grid-cols-1 gap-4 p-6 pt-0">
+                <ScrollArea className="h-[calc(100vh-270px)]">
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 p-6 pt-0">
                         {filteredSymbols.map((symbol, index) => (
                            <PriceItem
                                 key={symbol}
@@ -147,5 +165,3 @@ export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolC
 }
 
     
-
-

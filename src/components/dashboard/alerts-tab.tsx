@@ -34,10 +34,10 @@ export function AlertsTab({ allAlerts, symbolSearch, setSymbolSearch, setAlerts,
       }, [allAlerts, symbolSearch]);
 
     return (
-        <Card>
+        <Card className="h-full flex flex-col">
             <CardHeader>
                 <CardTitle>Price Alerts</CardTitle>
-                <CardDescription>Significant price movements based on your threshold. Click to see alert-based price history.</CardDescription>
+                <CardDescription>Significant price movements based on your threshold. Click an alert to see its chart.</CardDescription>
                 <div className="flex items-center gap-2 pt-2">
                     <div className="relative w-full">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -55,8 +55,8 @@ export function AlertsTab({ allAlerts, symbolSearch, setSymbolSearch, setAlerts,
                     </Button>
                 </div>
             </CardHeader>
-            <CardContent>
-                <ScrollArea className="h-80">
+            <CardContent className="flex-grow">
+                <ScrollArea className="h-[calc(100vh-270px)]">
                     {filteredAlerts.length === 0 ? (
                         <div className="text-center text-muted-foreground py-10 border rounded-md">No alerts triggered yet.</div>
                     ) : (
@@ -64,7 +64,7 @@ export function AlertsTab({ allAlerts, symbolSearch, setSymbolSearch, setAlerts,
                             {filteredAlerts.map((alert, index) => (
                                 <div 
                                     key={alert.id}
-                                    className="flex items-start gap-4 p-2 rounded-md hover:bg-muted cursor-pointer transition-colors animate-fade-in-up"
+                                    className="flex items-start gap-4 p-3 rounded-md hover:bg-muted cursor-pointer transition-colors animate-fade-in-up"
                                     style={{ animationDelay: `${index * 50}ms` }}
                                     onClick={() => onAlertClick(alert.symbol)}
                                 >
@@ -89,3 +89,5 @@ export function AlertsTab({ allAlerts, symbolSearch, setSymbolSearch, setAlerts,
         </Card>
     );
 }
+
+    

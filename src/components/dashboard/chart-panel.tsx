@@ -34,23 +34,23 @@ export function ChartPanel({ title, description, selectedSymbol, onSymbolChange,
     }, []);
 
     return (
-        <Card>
+        <Card className="h-full flex flex-col">
             <CardHeader>
                 <CardTitle>{title}</CardTitle>
                 <CardDescription>{description}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                <Combobox
+                 <Combobox
                     items={chartComboboxItems}
                     value={selectedSymbol}
                     onChange={onSymbolChange}
                     placeholder="Select a symbol..."
                     searchPlaceholder="Search symbols..."
                     notfoundtext="No symbols found."
-                    className="w-full sm:w-[300px]"
+                    className="w-full sm:w-[300px] pt-2"
                 />
+            </CardHeader>
+            <CardContent className="flex-grow">
                 {chartData.length > 1 ? (
-                    <ChartContainer config={chartConfig} className="h-[250px] w-full">
+                    <ChartContainer config={chartConfig} className="h-[calc(100vh-320px)] w-full">
                         <AreaChart data={chartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
                             <defs>
                                 <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
@@ -66,11 +66,13 @@ export function ChartPanel({ title, description, selectedSymbol, onSymbolChange,
                         </AreaChart>
                     </ChartContainer>
                  ) : (
-                    <div className="text-center text-sm text-muted-foreground py-10 border rounded-md">
-                        {noDataText}
+                    <div className="text-center text-sm text-muted-foreground py-10 border rounded-md h-full flex items-center justify-center">
+                        <p>{noDataText}</p>
                     </div>
                 )}
             </CardContent>
         </Card>
     );
 }
+
+    
