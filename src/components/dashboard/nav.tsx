@@ -144,8 +144,8 @@ export function AppNavigation({ activeView, setActiveView, threshold, setThresho
                     </CardContent>
                 </Card>
                 <div className="flex items-center justify-center p-2">
-                    <SidebarTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-10 w-10" aria-label="Toggle Sidebar"><PanelLeft/></Button>
+                    <SidebarTrigger variant="ghost" size="icon" className="h-10 w-10" aria-label="Toggle Sidebar">
+                        <PanelLeft/>
                     </SidebarTrigger>
                 </div>
             </SidebarFooter>
