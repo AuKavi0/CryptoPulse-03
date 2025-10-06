@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { type PriceData } from '../dashboard';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
@@ -29,6 +29,70 @@ const formatPrice = (price: number) => {
     }
     return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
+
+// Memoized component for a single price item to prevent unnecessary re-renders
+const PriceItem = React.memo(function PriceItem({
+    symbol,
+    priceData,
+    isFavorite,
+    onSymbolClick,
+    onToggleFavorite,
+    animationDelay,
+  }: {
+    symbol: string;
+    priceData?: PriceData;
+    isFavorite: boolean;
+    onSymbolClick: (symbol: string) => void;
+    onToggleFavorite: (symbol: string) => void;
+    animationDelay: string;
+  }) {
+    return (
+        <Card
+            className="bg-card/50 transition-transform transform hover:scale-[1.02] hover:shadow-lg animate-fade-in-up"
+            style={{ animationDelay }}
+        >
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <div
+                    className="flex-grow cursor-pointer hover:text-primary transition-colors"
+                    onClick={() => onSymbolClick(symbol)}
+                >
+                    <CardTitle className="text-base">{symbol.replace('.P', '')}</CardTitle>
+                </div>
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(symbol);
+                    }}
+                    aria-label={`Toggle favorite for ${symbol}`}
+                >
+                    <Star className={cn(
+                        "h-4 w-4 transition-colors",
+                        isFavorite ? "text-yellow-400 fill-yellow-400" : "text-muted-foreground hover:text-yellow-400"
+                    )} />
+                </Button>
+                <span className={cn(
+                    "text-xs flex items-center font-semibold w-20 justify-end transition-colors duration-300",
+                    (priceData?.change || 0) > 0 ? 'text-green-500' : (priceData?.change || 0) < 0 ? 'text-red-500' : 'text-muted-foreground'
+                )}>
+                    {(priceData?.change || 0) > 0 ? <ArrowUp className="h-3 w-3 mr-1" /> : (priceData?.change || 0) < 0 ? <ArrowDown className="h-3 w-3 mr-1" /> : null}
+                    {(priceData?.change || 0).toFixed(2)}%
+                </span>
+            </CardHeader>
+            <CardContent
+                className="cursor-pointer"
+                onClick={() => onSymbolClick(symbol)}
+            >
+                <div className="text-xl font-bold">
+                    {priceData?.current ? `$${formatPrice(priceData.current)}` : <Skeleton className="h-6 w-24" />}
+                </div>
+            </CardContent>
+        </Card>
+    );
+});
+
 
 export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolClick, favorites, onToggleFavorite }: LivePriceListProps) {
     const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
@@ -65,50 +129,15 @@ export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolC
                 <ScrollArea className="h-[calc(100vh-340px)]">
                     <div className="grid grid-cols-1 gap-4 p-6 pt-0">
                         {filteredSymbols.map((symbol, index) => (
-                            <Card 
-                                key={symbol} 
-                                className="bg-card/50 transition-transform transform hover:scale-[1.02] hover:shadow-lg animate-fade-in-up"
-                                style={{ animationDelay: `${index * 20}ms` }}
-                            >
-                                <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                    <div 
-                                        className="flex-grow cursor-pointer hover:text-primary transition-colors"
-                                        onClick={() => onSymbolClick(symbol)}
-                                    >
-                                        <CardTitle className="text-base">{symbol.replace('.P', '')}</CardTitle>
-                                    </div>
-                                    <Button 
-                                        variant="ghost" 
-                                        size="icon" 
-                                        className="h-8 w-8"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            onToggleFavorite(symbol);
-                                        }}
-                                        aria-label={`Toggle favorite for ${symbol}`}
-                                    >
-                                        <Star className={cn(
-                                            "h-4 w-4 transition-colors",
-                                            favorites.includes(symbol) ? "text-yellow-400 fill-yellow-400" : "text-muted-foreground hover:text-yellow-400"
-                                        )} />
-                                    </Button>
-                                    <span className={cn(
-                                        "text-xs flex items-center font-semibold w-20 justify-end",
-                                        (prices[symbol]?.change || 0) > 0 ? 'text-green-500' : (prices[symbol]?.change || 0) < 0 ? 'text-red-500' : 'text-muted-foreground'
-                                    )}>
-                                        {(prices[symbol]?.change || 0) > 0 ? <ArrowUp className="h-3 w-3 mr-1" /> : (prices[symbol]?.change || 0) < 0 ? <ArrowDown className="h-3 w-3 mr-1" /> : null}
-                                        {(prices[symbol]?.change || 0).toFixed(2)}%
-                                    </span>
-                                </CardHeader>
-                                <CardContent 
-                                    className="cursor-pointer"
-                                    onClick={() => onSymbolClick(symbol)}
-                                >
-                                    <div className="text-xl font-bold">
-                                        {prices[symbol]?.current ? `$${formatPrice(prices[symbol].current)}` : <Skeleton className="h-6 w-24" />}
-                                    </div>
-                                </CardContent>
-                            </Card>
+                           <PriceItem
+                                key={symbol}
+                                symbol={symbol}
+                                priceData={prices[symbol]}
+                                isFavorite={favorites.includes(symbol)}
+                                onSymbolClick={onSymbolClick}
+                                onToggleFavorite={onToggleFavorite}
+                                animationDelay={`${index * 20}ms`}
+                           />
                         ))}
                     </div>
                 </ScrollArea>
@@ -118,4 +147,5 @@ export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolC
 }
 
     
+
 
