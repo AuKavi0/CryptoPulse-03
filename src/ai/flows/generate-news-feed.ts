@@ -83,6 +83,9 @@ const generateNewsFeedFlow = ai.defineFlow(
   },
   async (input) => {
     const { output } = await newsFeedPrompt(input);
-    return output!;
+    if (!output) {
+      return { articles: [] };
+    }
+    return output;
   }
 );
