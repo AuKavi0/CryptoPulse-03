@@ -184,14 +184,21 @@ export function Dashboard() {
   
   const lastAlertCountRef = useRef(0);
   const lastAlertTimestampsRef = useRef<Record<string, number>>({});
+  const thresholdRef = useRef(threshold);
+
+  useEffect(() => {
+    thresholdRef.current = threshold;
+  }, [threshold]);
   
   useEffect(() => { setIsClient(true); }, []);
+  
+  const allAlerts = useMemo(() => Object.values(alerts).flat(), [alerts]);
 
-  const processPriceData = useCallback((data: MiniTicker[]) => {
+  const processPriceData = (data: MiniTicker[]) => {
     const now = Date.now();
     const newGeneratedAlerts: Alert[] = [];
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    
+
     setPrices(prevPrices => {
         const nextPrices = { ...prevPrices };
         for (const ticker of data) {
@@ -206,7 +213,7 @@ export function Dashboard() {
                     nextPrices[symbol] = { current: newPrice, change: change, previous: oldPrice };
 
                     const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
-                    if (Math.abs(change) >= threshold && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+                    if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
                          newGeneratedAlerts.push({ id: `${symbol}_${now}`, symbol, percent: change, old: oldPrice, new: newPrice, time: currentTime });
                          lastAlertTimestampsRef.current[symbol] = now;
                     }
@@ -243,7 +250,7 @@ export function Dashboard() {
         }
         return nextHistory;
     });
-  }, [threshold]);
+  };
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -274,8 +281,6 @@ export function Dashboard() {
     fetchInitialHistory();
   }, [isClient, fetchInitialHistory]);
   
-  const allAlerts = useMemo(() => Object.values(alerts).flat(), [alerts]);
-  
   useEffect(() => { if (isClient) localStorage.setItem('cryptoPulseAlerts', JSON.stringify(alerts)); }, [alerts, isClient]);
   useEffect(() => { if (isClient) localStorage.setItem('cryptoPulseFavorites', JSON.stringify(favorites)); }, [favorites, isClient]);
 
@@ -285,7 +290,7 @@ export function Dashboard() {
     ws.onmessage = (event) => processPriceData(JSON.parse(event.data));
     ws.onerror = () => toast({ title: "WebSocket Error", variant: "destructive" });
     return () => ws.close();
-  }, [isClient, processPriceData, toast]);
+  }, [isClient, toast]);
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
   const handleSymbolClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('price-chart'); };
