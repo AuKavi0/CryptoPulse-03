@@ -1,3 +1,4 @@
+
 import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
@@ -7,6 +8,10 @@ const nextConfig: NextConfig = {
   },
   eslint: {
     ignoreDuringBuilds: true,
+  },
+  experimental: {
+    // This is required to allow the Next.js dev server to be accessed from the preview iframe.
+    allowedDevOrigins: ["*.cluster-fdkw7vjj7bgguspe3fbbc25tra.cloudworkstations.dev"],
   },
   images: {
     remotePatterns: [
@@ -35,5 +40,3 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
-
-    
