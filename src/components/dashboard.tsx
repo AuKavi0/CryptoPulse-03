@@ -25,6 +25,7 @@ import { useSidebar } from './ui/sidebar';
 const MAX_HISTORY_POINTS = 720;
 const HISTORY_FETCH_BATCH_SIZE = 20;
 const ALERT_CHECK_INTERVAL = 5000;
+const ALERT_COOLDOWN_MS = 60000; // 60 seconds
 
 export type PriceData = {
   current: number;
@@ -186,6 +187,7 @@ export function Dashboard() {
   const lastAlertCountRef = useRef(0);
   const latestPricesRef = useRef<Record<string, number>>({});
   const intervalPricesRef = useRef<Record<string, number>>({});
+  const lastAlertTimestampsRef = useRef<Record<string, number>>({});
   
   useEffect(() => { setIsClient(true); }, []);
 
@@ -228,19 +230,27 @@ export function Dashboard() {
   useEffect(() => {
     if (!isClient) return;
     const intervalId = setInterval(() => {
+      const now = Date.now();
       const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
       const newGeneratedAlerts: Alert[] = [];
+
       for (const symbol in latestPricesRef.current) {
+          const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
+          if (now - lastAlertTime < ALERT_COOLDOWN_MS) continue; // Skip if in cooldown
+
           const currentPrice = latestPricesRef.current[symbol];
           const intervalStartPrice = intervalPricesRef.current[symbol];
+
           if (currentPrice && intervalStartPrice && currentPrice !== intervalStartPrice) {
               const priceChange = ((currentPrice - intervalStartPrice) / intervalStartPrice) * 100;
               if (Math.abs(priceChange) >= threshold) {
-                  newGeneratedAlerts.push({ id: `${symbol}_${Date.now()}`, symbol, percent: priceChange, old: intervalStartPrice, new: currentPrice, time: currentTime });
+                  newGeneratedAlerts.push({ id: `${symbol}_${now}`, symbol, percent: priceChange, old: intervalStartPrice, new: currentPrice, time: currentTime });
+                  lastAlertTimestampsRef.current[symbol] = now; // Update timestamp
               }
           }
           intervalPricesRef.current[symbol] = currentPrice;
       }
+
       if (newGeneratedAlerts.length > 0) {
           setAlerts(prevAlerts => {
               const updatedAlerts = { ...prevAlerts };
@@ -320,8 +330,21 @@ export function Dashboard() {
   const handleToggleFavorite = (symbol: string) => { setFavorites(prev => prev.includes(symbol) ? prev.filter(s => s !== symbol) : [...prev, symbol]); };
   
   const alertChartData = useMemo(() => {
-    if (!isClient || !alerts[selectedChartSymbol] || alerts[selectedChartSymbol].length < 2) return [];
-    return alerts[selectedChartSymbol].flatMap(a => [{ time: a.time, price: a.old }, { time: a.time, price: a.new }]).sort((a, b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime()).filter((v, i, a) => a.findIndex(t => t.time === v.time) === i);
+      if (!isClient || !alerts[selectedChartSymbol] || alerts[selectedChartSymbol].length < 1) return [];
+      const chartPoints = alerts[selectedChartSymbol].flatMap(a => [
+          { time: a.time, price: a.old },
+          { time: a.time, price: a.new }
+      ]);
+      // Sort and deduplicate points that might share the exact same timestamp
+      const sortedPoints = chartPoints.sort((a, b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime());
+      const uniquePoints = sortedPoints.reduce((acc, current) => {
+          if (!acc.find(item => item.time === current.time && item.price === current.price)) {
+              acc.push(current);
+          }
+          return acc;
+      }, [] as {time: string, price: number}[]);
+      
+      return uniquePoints;
   }, [alerts, selectedChartSymbol, isClient]);
 
   const realTimeChartData = useMemo(() => priceHistory[selectedChartSymbol] || [], [priceHistory, selectedChartSymbol]);
@@ -353,3 +376,5 @@ export function Dashboard() {
     </div>
   );
 }
+
+    
