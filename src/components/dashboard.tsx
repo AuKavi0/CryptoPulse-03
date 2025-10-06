@@ -265,8 +265,8 @@ export function Dashboard() {
 
       const itemsToProcess = dataQueueRef.current.splice(0, dataQueueRef.current.length);
       
-      const nextPrices: Record<string, PriceData> = {};
-      const nextHistory: Record<string, {time: string, price: number}[]> = {};
+      const updatedPrices: Record<string, PriceData> = {};
+      const updatedHistory: Record<string, {time: string, price: number}[]> = {};
       const newAlerts: Alert[] = [];
 
       itemsToProcess.forEach(item => {
@@ -281,16 +281,16 @@ export function Dashboard() {
         
         const change = oldPriceForCalc ? ((newPrice - oldPriceForCalc) / oldPriceForCalc) * 100 : 0;
         
-        nextPrices[symbol] = {
+        updatedPrices[symbol] = {
             current: newPrice,
             change: change,
             previous: oldPriceForCalc ?? newPrice,
         };
 
-        if (!nextHistory[symbol]) nextHistory[symbol] = priceHistory[symbol] ? [...priceHistory[symbol]] : [];
-        nextHistory[symbol].push({ time: currentTime, price: newPrice });
-        if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
-          nextHistory[symbol].shift();
+        if (!updatedHistory[symbol]) updatedHistory[symbol] = priceHistory[symbol] ? [...priceHistory[symbol]] : [];
+        updatedHistory[symbol].push({ time: currentTime, price: newPrice });
+        if (updatedHistory[symbol].length > MAX_HISTORY_POINTS) {
+          updatedHistory[symbol].shift();
         }
 
         const oldPriceForAlert = previousPricesRef.current[symbol];
@@ -314,8 +314,8 @@ export function Dashboard() {
         previousPricesRef.current[symbol] = newPrice;
       });
 
-      if (Object.keys(nextPrices).length > 0) setPrices(prev => ({...prev, ...nextPrices}));
-      if (Object.keys(nextHistory).length > 0) setPriceHistory(prev => ({...prev, ...nextHistory}));
+      setPrices(prev => ({...prev, ...updatedPrices}));
+      setPriceHistory(prev => ({...prev, ...updatedHistory}));
       
       if (newAlerts.length > 0) {
         setAlerts(prevAlerts => {
@@ -324,7 +324,10 @@ export function Dashboard() {
             if (!nextAlertsState[alert.symbol]) {
               nextAlertsState[alert.symbol] = [];
             }
-            nextAlertsState[alert.symbol].unshift(alert);
+            const lastAlert = nextAlertsState[alert.symbol][0];
+            if (!lastAlert || lastAlert.old !== alert.old || lastAlert.new !== alert.new) {
+              nextAlertsState[alert.symbol].unshift(alert);
+            }
           });
           return nextAlertsState;
         });
@@ -400,7 +403,8 @@ export function Dashboard() {
   useEffect(() => { if (isClient) localStorage.setItem('cryptoPulseFavorites', JSON.stringify(favorites)); }, [favorites, isClient]);
 
   useEffect(() => {
-    if (!isClient || wsRef.current) return;
+    if (!isClient) return;
+    if (wsRef.current) return;
 
     const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@miniTicker`).join('/');
     const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
@@ -423,12 +427,12 @@ export function Dashboard() {
     
     ws.onclose = () => {
         // console.log("WebSocket closed");
+        wsRef.current = null;
     };
 
     return () => {
         if (wsRef.current) {
             wsRef.current.close();
-            wsRef.current = null;
         }
     };
 }, [isClient, processPriceData, toast]);
