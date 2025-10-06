@@ -152,8 +152,8 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                                         </AccordionTrigger>
                                         <AccordionContent className="p-4 pt-0">
                                             <div className="space-y-2 text-sm pl-4 border-l-2 border-dashed ml-2">
-                                                {alerts.map((alert) => (
-                                                    <div key={alert.id} className="flex justify-between items-center">
+                                                {alerts.map((alert, index) => (
+                                                    <div key={`${alert.id}-${index}`} className="flex justify-between items-center">
                                                         <div className="flex items-center gap-2"><span>{alert.time}:</span><span className={cn("font-semibold flex items-center", alert.percent > 0 ? 'text-green-500' : 'text-red-500')}>{alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}{alert.percent.toFixed(2)}%</span></div>
                                                         <span className="text-muted-foreground text-xs">(${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})</span>
                                                     </div>
