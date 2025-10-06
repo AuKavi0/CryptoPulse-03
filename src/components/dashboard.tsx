@@ -27,6 +27,7 @@ import { Input } from './ui/input';
 
 const MAX_HISTORY_POINTS = 720; // Approx 1 hour of data at 5s intervals
 const HISTORY_FETCH_BATCH_SIZE = 20;
+const ALERT_CHECK_INTERVAL = 5000; // 5 seconds
 
 export type PriceData = {
   current: number;
@@ -103,6 +104,7 @@ export function Dashboard() {
   const [symbolSearch, setSymbolSearch] = useState("");
   const [priceHistory, setPriceHistory] = useState<Record<string, { time: string; price: number }[]>>({});
   const [favorites, setFavorites] = useState<string[]>([]);
+  const intervalPricesRef = useRef<Record<string, number>>({});
   
   useEffect(() => {
     setIsClient(true);
@@ -140,6 +142,9 @@ export function Dashboard() {
             const symbol = ticker.s + '.P';
             if (SYMBOLS_TO_WATCH.includes(symbol)) {
                 const newPrice = parseFloat(ticker.c);
+                if (!intervalPricesRef.current[symbol]) {
+                    intervalPricesRef.current[symbol] = newPrice;
+                }
                 const oldPriceData = prevPrices[symbol];
                 const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
 
@@ -175,8 +180,9 @@ export function Dashboard() {
 
   // Effect for generating alerts based on price changes
   useEffect(() => {
-      if (!isClient) return;
+    if (!isClient) return;
 
+    const intervalId = setInterval(() => {
       const currentTime = new Date().toLocaleTimeString('en-US', {
           hour12: false,
           hour: '2-digit',
@@ -185,21 +191,33 @@ export function Dashboard() {
       });
 
       const newGeneratedAlerts: { symbol: string; alert: Alert }[] = [];
+      const currentPrices = intervalPricesRef.current;
+      
+      setPrices(prevPrices => {
+          for (const symbol in prevPrices) {
+              const priceData = prevPrices[symbol];
+              const intervalStartPrice = currentPrices[symbol];
 
-      for (const symbol in prices) {
-          const priceData = prices[symbol];
-          if (priceData && priceData.previous !== priceData.current && Math.abs(priceData.change) >= threshold) {
-              const newAlert: Alert = {
-                  id: `${symbol}_${new Date().toISOString()}_${Math.random()}`,
-                  symbol,
-                  percent: priceData.change,
-                  old: priceData.previous,
-                  new: priceData.current,
-                  time: currentTime,
-              };
-              newGeneratedAlerts.push({ symbol, alert: newAlert });
+              if (priceData && intervalStartPrice && priceData.current !== intervalStartPrice) {
+                  const priceChange = ((priceData.current - intervalStartPrice) / intervalStartPrice) * 100;
+                  
+                  if (Math.abs(priceChange) >= threshold) {
+                      const newAlert: Alert = {
+                          id: `${symbol}_${new Date().toISOString()}_${Math.random()}`,
+                          symbol,
+                          percent: priceChange,
+                          old: intervalStartPrice,
+                          new: priceData.current,
+                          time: currentTime,
+                      };
+                      newGeneratedAlerts.push({ symbol, alert: newAlert });
+                  }
+              }
+              // ALWAYS update the reference price for the next interval
+              intervalPricesRef.current[symbol] = priceData.current;
           }
-      }
+          return prevPrices;
+      });
 
       if (newGeneratedAlerts.length > 0) {
           setAlerts(prevAlerts => {
@@ -217,7 +235,10 @@ export function Dashboard() {
               return updatedAlerts;
           });
       }
-  }, [prices, threshold, isClient]);
+    }, ALERT_CHECK_INTERVAL);
+
+    return () => clearInterval(intervalId);
+  }, [isClient, threshold]);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -264,8 +285,9 @@ export function Dashboard() {
             Object.keys(parsedAlerts).forEach(symbol => {
                 if (Array.isArray(parsedAlerts[symbol])) {
                     parsedAlerts[symbol].forEach((alert: any) => {
-                        if (!alert.id) alert.id = `${symbol}_${new Date().toISOString()}_${Math.random()}`;
-                        if (!alert.symbol) alert.symbol = symbol;
+                        if (!alert.id || typeof alert.id !== 'string') {
+                            alert.id = `${alert.symbol || symbol}_${new Date(alert.time || Date.now()).toISOString()}_${Math.random()}`;
+                        }
                     });
                 }
             });
@@ -367,8 +389,13 @@ export function Dashboard() {
         const latestAlert = [...allAlerts].sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime())[0];
         if(latestAlert) {
             showToast({
-                title: `🚨 Price Alert: ${latestAlert.symbol}`,
-                description: `Change of ${latestAlert.percent.toFixed(2)}% detected.`,
+                title: `🚨 Price Alert: ${latestAlert.symbol.replace('.P', '')}`,
+                description: (
+                    <div className='flex flex-col'>
+                        <span>Change of {latestAlert.percent.toFixed(2)}% detected.</span>
+                        <span className='text-xs text-muted-foreground'>Click to see alert history.</span>
+                    </div>
+                ),
                 variant: "default",
                 onClick: () => {
                   handleToastClick(latestAlert.symbol);

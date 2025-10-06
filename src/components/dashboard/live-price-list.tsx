@@ -67,8 +67,8 @@ export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolC
                         {filteredSymbols.map((symbol, index) => (
                             <Card 
                                 key={symbol} 
-                                className="bg-card/50 transition-transform transform hover:scale-[1.02] hover:shadow-lg"
-                                style={{ animation: `fade-in-up 0.5s ease-out forwards`, animationDelay: `${index * 20}ms`, opacity: 0 }}
+                                className="bg-card/50 transition-transform transform hover:scale-[1.02] hover:shadow-lg animate-fade-in-up"
+                                style={{ animationDelay: `${index * 20}ms` }}
                             >
                                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                                     <div 
@@ -118,3 +118,4 @@ export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolC
 }
 
     
+
