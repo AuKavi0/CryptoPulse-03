@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -10,11 +10,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search, TrendingUp, Target, ShieldX, Sparkles, ArrowDown, ArrowUp, X } from 'lucide-react';
 import { type GenerateTradingSignalInput, type GenerateTradingSignalOutput } from '@/app/lib/schemas';
-import { getTradingSignal, getSignalAnalysis, getAllTradingSignalsAction } from '@/app/actions';
 import { useToast } from "@/hooks/use-toast";
 import { cn } from '@/lib/utils';
-import { formatPriceFixed } from '../dashboard';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { formatPriceFixed, type SignalState, type AnalysisState, type SignalWithAnalysis } from '../dashboard';
+import { Tooltip, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Skeleton } from '../ui/skeleton';
 import { Combobox } from '../ui/combobox';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
@@ -22,21 +21,19 @@ import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 type Strategy = NonNullable<GenerateTradingSignalInput['strategy']>;
 type Timeframe = NonNullable<GenerateTradingSignalInput['timeframe']>;
 
-type SignalWithAnalysis = GenerateTradingSignalOutput & {
-    analysisText?: string | null;
-};
-
-type SignalState = {
-    loading: boolean;
-    data: SignalWithAnalysis[] | null;
-    error: string | null;
+interface TradingSignalsSheetProps {
+    signalState: SignalState;
+    analysisState: AnalysisState;
+    selectedStrategy: Strategy;
+    selectedTimeframe: Timeframe;
+    selectedSymbol: string;
+    setSelectedStrategy: (value: Strategy) => void;
+    setSelectedTimeframe: (value: Timeframe) => void;
+    setSelectedSymbol: (value: string) => void;
+    handleScan: () => void;
+    handleAnalyzeSignal: (signal: SignalWithAnalysis) => void;
+    setAnalysisState: (state: AnalysisState) => void;
 }
-
-type AnalysisState = {
-    signal: SignalWithAnalysis | null;
-    analysisText: string | null;
-    loading: boolean;
-};
 
 const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
     { value: "ULTRA_SIGNAL", label: "Ultra Signal (17x Combo)", description: "High-conviction signal requiring 70% consensus from 17 indicators. Scans ONE symbol." },
@@ -66,51 +63,20 @@ const TIMEFRAMES: { value: Timeframe, label: string }[] = [
     { value: '8h', label: '8 Hours' }, { value: '12h', label: '12 Hours' }, { value: '1d', label: '1 Day' },
 ];
 
-export function TradingSignalsSheet() {
-    const { toast } = useToast();
-    const [signalState, setSignalState] = useState<SignalState>({ loading: false, data: null, error: null });
-    const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("SUPER_SIGNAL");
-    const [selectedTimeframe, setSelectedTimeframe] = useState<Timeframe>("1h");
-    const [selectedSymbol, setSelectedSymbol] = useState(SYMBOLS_TO_WATCH[0]);
-    const [analysisState, setAnalysisState] = useState<AnalysisState>({ signal: null, analysisText: null, loading: false });
-
+export function TradingSignalsSheet({
+    signalState,
+    analysisState,
+    selectedStrategy,
+    selectedTimeframe,
+    selectedSymbol,
+    setSelectedStrategy,
+    setSelectedTimeframe,
+    setSelectedSymbol,
+    handleScan,
+    handleAnalyzeSignal,
+    setAnalysisState
+}: TradingSignalsSheetProps) {
     const symbolComboboxItems = useMemo(() => SYMBOLS_TO_WATCH.map(symbol => ({ value: symbol, label: symbol.replace('.P', '') })), []);
-
-    const handleScan = async () => {
-        setSignalState({ loading: true, data: null, error: null });
-        setAnalysisState({ signal: null, analysisText: null, loading: false });
-        try {
-            let result: SignalWithAnalysis[];
-            if (selectedStrategy === 'ULTRA_SIGNAL') {
-                const singleResult = await getTradingSignal({ symbol: selectedSymbol, strategy: selectedStrategy, timeframe: selectedTimeframe });
-                result = [singleResult];
-            } else {
-                const allResults = await getAllTradingSignalsAction({ strategy: selectedStrategy, timeframe: selectedTimeframe });
-                result = allResults.signals;
-            }
-            setSignalState({ loading: false, data: result, error: null });
-            if (result.length === 0 || (result.length === 1 && result[0].signalType === 'NO_SIGNAL')) {
-                toast({ title: "No Signals Found", description: `Your scan with the ${selectedStrategy} strategy did not yield any actionable trading signals.` });
-            }
-        } catch (e: any) {
-            console.error("Error generating trading signal(s):", e);
-            const errorMessage = e.message || "An unknown error occurred.";
-            setSignalState({ loading: false, data: null, error: errorMessage });
-            toast({ title: "Error Scanning Signals", description: errorMessage, variant: "destructive" });
-        }
-    };
-
-    const handleAnalyzeSignal = async (signalToAnalyze: SignalWithAnalysis) => {
-        setAnalysisState({ signal: signalToAnalyze, analysisText: null, loading: true });
-        try {
-            const analysisResult = await getSignalAnalysis(signalToAnalyze);
-            setAnalysisState({ signal: signalToAnalyze, analysisText: analysisResult.analysis, loading: false });
-        } catch (e: any) {
-            console.error("Error getting signal analysis:", e);
-            toast({ title: "Analysis Failed", description: "Could not generate AI analysis for this signal.", variant: "destructive" });
-            setAnalysisState({ signal: null, analysisText: null, loading: false });
-        }
-    };
     
     const selectedStrategyDescription = STRATEGIES.find(s => s.value === selectedStrategy)?.description;
     const scanButtonText = selectedStrategy === 'ULTRA_SIGNAL' 
@@ -219,5 +185,3 @@ export function TradingSignalsSheet() {
         </Card>
     );
 }
-
-    

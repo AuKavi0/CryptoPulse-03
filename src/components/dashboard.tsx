@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { SYMBOLS_TO_WATCH } from "@/lib/constants";
-import { getSummary } from "@/app/actions";
+import { getSummary, getTradingSignal, getAllTradingSignalsAction, getSignalAnalysis } from "@/app/actions";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,6 +20,7 @@ import { LivePriceList } from './dashboard/live-price-list';
 import { AlertsTab } from './dashboard/alerts-tab';
 import { ChartPanel } from './dashboard/chart-panel';
 import { TradingSignalsSheet } from './dashboard/trading-signals-sheet';
+import { GenerateTradingSignalInput, type GenerateTradingSignalOutput } from '@/app/lib/schemas';
 
 const MAX_HISTORY_POINTS = 720;
 const HISTORY_FETCH_BATCH_SIZE = 20;
@@ -45,6 +46,26 @@ type BinanceKlinesResponse = (string | number)[][];
 type MiniTicker = {
     s: string;
     c: string;
+};
+
+// Types for Trading Signals
+type Strategy = NonNullable<GenerateTradingSignalInput['strategy']>;
+type Timeframe = NonNullable<GenerateTradingSignalInput['timeframe']>;
+
+export type SignalWithAnalysis = GenerateTradingSignalOutput & {
+    analysisText?: string | null;
+};
+
+export type SignalState = {
+    loading: boolean;
+    data: SignalWithAnalysis[] | null;
+    error: string | null;
+}
+
+export type AnalysisState = {
+    signal: SignalWithAnalysis | null;
+    analysisText: string | null;
+    loading: boolean;
 };
 
 export const formatPriceFixed = (price: number | null) => {
@@ -82,7 +103,7 @@ function MainContent({ activeView, ...props }: any) {
     case 'alert-chart':
       return <ChartPanel {...props.alertChartProps} />;
     case 'signals':
-        return <TradingSignalsSheet />;
+        return <TradingSignalsSheet {...props.tradingSignalsProps} />;
     default:
       return <DashboardView {...props} />;
   }
@@ -185,6 +206,13 @@ export function Dashboard() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [activeView, setActiveView] = useState('dashboard');
   
+  // State for Trading Signals, lifted from TradingSignalsSheet
+  const [signalState, setSignalState] = useState<SignalState>({ loading: false, data: null, error: null });
+  const [analysisState, setAnalysisState] = useState<AnalysisState>({ signal: null, analysisText: null, loading: false });
+  const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("SUPER_SIGNAL");
+  const [selectedTimeframe, setSelectedTimeframe] = useState<Timeframe>("1h");
+  const [selectedSignalSymbol, setSelectedSignalSymbol] = useState(SYMBOLS_TO_WATCH[0]);
+
   const lastAlertTimestampsRef = useRef<Record<string, number>>({});
   const thresholdRef = useRef(threshold);
   const alertCountRef = useRef(0);
@@ -227,8 +255,6 @@ export function Dashboard() {
       const nextPrices = { ...prevPrices };
       let alertsHaveChanged = false;
 
-      // We will update alerts and history inside this single state updater
-      // to ensure we are working with a consistent state.
       setAlerts(prevAlerts => {
         let nextAlerts = { ...prevAlerts };
 
@@ -240,10 +266,9 @@ export function Dashboard() {
             if (!SYMBOLS_TO_WATCH.includes(symbol)) continue;
 
             const newPrice = parseFloat(ticker.c);
-            const oldPriceData = prevPrices[symbol]; // CORRECT: Use prevPrices from the outer scope
+            const oldPriceData = prevPrices[symbol]; 
             const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
 
-            // 1. Update Prices
             if (oldPrice !== newPrice) {
               const change = ((newPrice - oldPrice) / oldPrice) * 100;
               nextPrices[symbol] = { current: newPrice, change, previous: oldPrice };
@@ -251,7 +276,6 @@ export function Dashboard() {
               nextPrices[symbol] = { current: newPrice, change: 0, previous: newPrice };
             }
 
-            // 2. Check for and Update Alerts
             if (oldPrice !== newPrice) {
               const change = ((newPrice - oldPrice) / oldPrice) * 100;
               const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
@@ -274,7 +298,6 @@ export function Dashboard() {
               }
             }
             
-            // 3. Update Price History
             if (!nextHistory[symbol]) nextHistory[symbol] = [];
             nextHistory[symbol].push({ time: currentTime, price: newPrice });
             if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
@@ -284,13 +307,12 @@ export function Dashboard() {
           return nextHistory;
         });
 
-        // Only return a new object if alerts actually changed
         return alertsHaveChanged ? nextAlerts : prevAlerts;
       });
       
       return nextPrices;
     });
-  }, []); // No dependencies needed, as we use functional updates for everything.
+  }, []); 
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -350,13 +372,48 @@ export function Dashboard() {
 
   const handleToggleFavorite = (symbol: string) => { setFavorites(prev => prev.includes(symbol) ? prev.filter(s => s !== symbol) : [...prev, symbol]); };
   
+  const handleScan = async () => {
+      setSignalState({ loading: true, data: null, error: null });
+      setAnalysisState({ signal: null, analysisText: null, loading: false });
+      try {
+          let result: SignalWithAnalysis[];
+          if (selectedStrategy === 'ULTRA_SIGNAL') {
+              const singleResult = await getTradingSignal({ symbol: selectedSignalSymbol, strategy: selectedStrategy, timeframe: selectedTimeframe });
+              result = [singleResult];
+          } else {
+              const allResults = await getAllTradingSignalsAction({ strategy: selectedStrategy, timeframe: selectedTimeframe });
+              result = allResults.signals;
+          }
+          setSignalState({ loading: false, data: result, error: null });
+          if (result.length === 0 || (result.length === 1 && result[0].signalType === 'NO_SIGNAL')) {
+              toast({ title: "No Signals Found", description: `Your scan with the ${selectedStrategy} strategy did not yield any actionable trading signals.` });
+          }
+      } catch (e: any) {
+          console.error("Error generating trading signal(s):", e);
+          const errorMessage = e.message || "An unknown error occurred.";
+          setSignalState({ loading: false, data: null, error: errorMessage });
+          toast({ title: "Error Scanning Signals", description: errorMessage, variant: "destructive" });
+      }
+  };
+
+  const handleAnalyzeSignal = async (signalToAnalyze: SignalWithAnalysis) => {
+      setAnalysisState({ signal: signalToAnalyze, analysisText: null, loading: true });
+      try {
+          const analysisResult = await getSignalAnalysis(signalToAnalyze);
+          setAnalysisState({ signal: signalToAnalyze, analysisText: analysisResult.analysis, loading: false });
+      } catch (e: any) {
+          console.error("Error getting signal analysis:", e);
+          toast({ title: "Analysis Failed", description: "Could not generate AI analysis for this signal.", variant: "destructive" });
+          setAnalysisState({ signal: null, analysisText: null, loading: false });
+      }
+  };
+
   const alertChartData = useMemo(() => {
       if (!isClient || !alerts[selectedChartSymbol] || alerts[selectedChartSymbol].length < 1) return [];
       const chartPoints = alerts[selectedChartSymbol].flatMap(a => [
           { time: a.time, price: a.old },
           { time: a.time, price: a.new }
       ]);
-      // Sort and deduplicate points that might share the exact same timestamp
       const sortedPoints = chartPoints.sort((a, b) => new Date(`1970/01/01 ${a.time}`).getTime() - new Date(`1970/01/01 ${b.time}`).getTime());
       const uniquePoints = sortedPoints.reduce((acc, current) => {
           if (!acc.find(item => item.time === current.time && item.price === current.price)) {
@@ -386,6 +443,19 @@ export function Dashboard() {
     alertsTabProps: { allAlerts, symbolSearch, setSymbolSearch, setAlerts, onAlertClick: handleAlertClick },
     realTimeChartProps: { title: "Real-time Price Chart", description: "Live price movements for the selected symbol.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: realTimeChartData, noDataText: "Waiting for price data..." },
     alertChartProps: { title: "Alert History Chart", description: "Historical price chart based on triggered alerts.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: alertChartData, noDataText: "Not enough alert data to display chart." },
+    tradingSignalsProps: {
+        signalState,
+        analysisState,
+        selectedStrategy,
+        selectedTimeframe,
+        selectedSymbol: selectedSignalSymbol,
+        setSelectedStrategy,
+        setSelectedTimeframe,
+        setSelectedSymbol: setSelectedSignalSymbol,
+        handleScan,
+        handleAnalyzeSignal,
+        setAnalysisState
+    }
   };
 
   return (
