@@ -114,9 +114,10 @@ const generateTradingSignalFlow = ai.defineFlow(
   },
   async ({ symbol, timeframe, strategy }) => {
     const ohlcv = await fetchOHLCV(symbol, timeframe);
+    const timestamp = new Date().toISOString();
 
     if (!ohlcv || ohlcv.length < 2) {
-        return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough historical data." };
+        return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough historical data.", timestamp };
     }
     
     const latestIndex = ohlcv.length - 1;
@@ -127,7 +128,7 @@ const generateTradingSignalFlow = ai.defineFlow(
     switch (strategy) {
         case "ULTRA_SIGNAL": {
             if (!latestAtr) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate ATR for Ultra Signal." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate ATR for Ultra Signal.", timestamp };
             }
             const analysisPromises = ALL_STRATEGIES.map(strat =>
                 generateTradingSignalFlow({ symbol, timeframe, strategy: strat })
@@ -144,11 +145,12 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price,
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `Ultra Signal Consensus: ${longSignals}/${totalSignals} strategies indicate LONG.`
+                    reason: `Ultra Signal Consensus: ${longSignals}/${totalSignals} strategies indicate LONG.`,
+                    timestamp
                 };
             }
             
@@ -156,19 +158,20 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `Ultra Signal Consensus: ${shortSignals}/${totalSignals} strategies indicate SHORT.`
+                    reason: `Ultra Signal Consensus: ${shortSignals}/${totalSignals} strategies indicate SHORT.`,
+                    timestamp
                 };
             }
             
-            return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: `No strong consensus found (${longSignals} LONG, ${shortSignals} SHORT).` };
+            return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: `No strong consensus found (${longSignals} LONG, ${shortSignals} SHORT).`, timestamp };
         }
         case "SUPER_SIGNAL": {
             if (ohlcv.length < EMA_SLOW_PERIOD) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Super Signal." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Super Signal.", timestamp };
             }
 
             const closePrices = ohlcv.map(d => d.close);
@@ -179,7 +182,7 @@ const generateTradingSignalFlow = ai.defineFlow(
             const latestFastEma = fastEma[latestIndex];
             const latestSlowEma = slowEma[latestIndex];
             if (!latestFastEma || !latestSlowEma) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate EMAs for trend." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate EMAs for trend.", timestamp };
             }
             const isUptrend = latestFastEma > latestSlowEma;
             const isDowntrend = latestFastEma < latestSlowEma;
@@ -188,7 +191,7 @@ const generateTradingSignalFlow = ai.defineFlow(
             const macdResults = calculateMACD(closePrices, MACD_FAST_PERIOD, MACD_SLOW_PERIOD, MACD_SIGNAL_PERIOD);
             const latestMacd = macdResults[latestIndex];
             if (!latestMacd) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate MACD for momentum." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate MACD for momentum.", timestamp };
             }
             const isMacdBullish = latestMacd.macdLine > latestMacd.signalLine;
             const isMacdBearish = latestMacd.macdLine < latestMacd.signalLine;
@@ -197,13 +200,13 @@ const generateTradingSignalFlow = ai.defineFlow(
             const superTrendResults = calculateSuperTrend(ohlcv, SUPERTREND_PERIOD, SUPERTREND_MULTIPLIER);
             const latestSuperTrend = superTrendResults[latestIndex];
             if (!latestSuperTrend) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate SuperTrend for confirmation." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate SuperTrend for confirmation.", timestamp };
             }
             const isSuperTrendBullish = latestSuperTrend.direction === 1;
             const isSuperTrendBearish = latestSuperTrend.direction === -1;
             
             if (!latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate ATR for risk management." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate ATR for risk management.", timestamp };
             }
 
             // Check for LONG signal
@@ -211,11 +214,12 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price,
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `Super Signal: EMA(50)>EMA(200), MACD bullish, and SuperTrend is up.`
+                    reason: `Super Signal: EMA(50)>EMA(200), MACD bullish, and SuperTrend is up.`,
+                    timestamp
                 };
             }
 
@@ -224,11 +228,12 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `Super Signal: EMA(50)<EMA(200), MACD bearish, and SuperTrend is down.`
+                    reason: `Super Signal: EMA(50)<EMA(200), MACD bearish, and SuperTrend is down.`,
+                    timestamp
                 };
             }
             break;
@@ -239,7 +244,7 @@ const generateTradingSignalFlow = ai.defineFlow(
             const prevStc = stcResults[latestIndex - 1];
 
             if (latestStc === null || prevStc === null || !latestAtr) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate STC." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate STC.", timestamp };
             }
 
             const is_bullish_cross = prevStc <= 25 && latestStc > 25;
@@ -247,11 +252,12 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price,
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `Schaff Trend Cycle (STC) crossed above 25.`
+                    reason: `Schaff Trend Cycle (STC) crossed above 25.`,
+                    timestamp
                 };
             }
 
@@ -260,47 +266,50 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `Schaff Trend Cycle (STC) crossed below 75.`
+                    reason: `Schaff Trend Cycle (STC) crossed below 75.`,
+                    timestamp
                 };
             }
             break;
         }
         case "Vortex Indicator": {
             if (ohlcv.length < VORTEX_PERIOD) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Vortex Indicator." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Vortex Indicator.", timestamp };
             }
             const vortexResults = calculateVortex(ohlcv, VORTEX_PERIOD);
             const latestVortex = vortexResults[latestIndex];
             const prevVortex = vortexResults[latestIndex - 1];
 
             if (!latestVortex || !prevVortex || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Vortex Indicator." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Vortex Indicator.", timestamp };
             }
 
             if (latestVortex.viPlus > latestVortex.viMinus && prevVortex.viPlus <= prevVortex.viMinus) { // Bullish crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `Vortex VI+ crossed above VI-.`
+                    reason: `Vortex VI+ crossed above VI-.`,
+                    timestamp
                 };
             }
             if (latestVortex.viPlus < latestVortex.viMinus && prevVortex.viPlus >= prevVortex.viMinus) { // Bearish crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `Vortex VI+ crossed below VI-.`
+                    reason: `Vortex VI+ crossed below VI-.`,
+                    timestamp
                 };
             }
             break;
@@ -311,7 +320,7 @@ const generateTradingSignalFlow = ai.defineFlow(
             const prevBx = bxResults[latestIndex - 1];
 
             if (!latestBx || !prevBx || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate B-Xtrender." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate B-Xtrender.", timestamp };
             }
 
             const is_bullish_cross = latestBx.maShortTermXtrender > prevBx.maShortTermXtrender && latestBx.longTermXtrender > 0 && latestBx.longTermXtrender > prevBx.longTermXtrender && latestBx.shortTermXtrender > 0 && latestBx.shortTermXtrender > prevBx.shortTermXtrender;
@@ -319,11 +328,12 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: "B-Xtrender bullish signal."
+                    reason: "B-Xtrender bullish signal.",
+                    timestamp
                 };
             }
 
@@ -332,11 +342,12 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: "B-Xtrender bearish signal."
+                    reason: "B-Xtrender bearish signal.",
+                    timestamp
                 };
             }
             break;
@@ -344,7 +355,7 @@ const generateTradingSignalFlow = ai.defineFlow(
         case "Ichimoku": {
             const closePrices = ohlcv.map(d => d.close);
             if (closePrices.length < ICHIMOKU_KIJUN) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Ichimoku." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Ichimoku.", timestamp };
             }
             const tenkan = calculateEMA(closePrices, ICHIMOKU_TENKAN);
             const kijun = calculateEMA(closePrices, ICHIMOKU_KIJUN);
@@ -355,7 +366,7 @@ const generateTradingSignalFlow = ai.defineFlow(
             const prevKijun = kijun[latestIndex - 1];
 
             if (!latestTenkan || !prevTenkan || !latestKijun || !prevKijun || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Ichimoku lines." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Ichimoku lines.", timestamp };
             }
             
             const is_bullish_cross = prevTenkan <= prevKijun && latestTenkan > latestKijun;
@@ -363,11 +374,12 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: "Bullish Ichimoku (Tenkan/Kijun) crossover."
+                    reason: "Bullish Ichimoku (Tenkan/Kijun) crossover.",
+                    timestamp
                 };
             }
 
@@ -376,11 +388,12 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: "Bearish Ichimoku (Tenkan/Kijun) crossover."
+                    reason: "Bearish Ichimoku (Tenkan/Kijun) crossover.",
+                    timestamp
                 };
             }
             break;
@@ -391,79 +404,83 @@ const generateTradingSignalFlow = ai.defineFlow(
             const prevVwap = vwapResults[latestIndex - 1];
 
             if (!latestVwap || !prevVwap || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate VWAP." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate VWAP.", timestamp };
             }
 
             if (latestCandle.close > latestVwap.vwap && ohlcv[latestIndex - 1].close <= prevVwap.vwap) { // Bullish crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `Price crossed above VWAP.`
+                    reason: `Price crossed above VWAP.`,
+                    timestamp
                 };
             }
             if (latestCandle.close < latestVwap.vwap && ohlcv[latestIndex - 1].close >= prevVwap.vwap) { // Bearish crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `Price crossed below VWAP.`
+                    reason: `Price crossed below VWAP.`,
+                    timestamp
                 };
             }
             break;
         }
         case "Awesome Oscillator": {
             if (ohlcv.length < AO_SLOW_PERIOD) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Awesome Oscillator." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Awesome Oscillator.", timestamp };
             }
             const aoResults = calculateAwesomeOscillator(ohlcv, AO_FAST_PERIOD, AO_SLOW_PERIOD);
             const latestAo = aoResults[latestIndex];
             const prevAo = aoResults[latestIndex - 1];
 
             if (latestAo === null || prevAo === null || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Awesome Oscillator." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Awesome Oscillator.", timestamp };
             }
 
             if (latestAo > 0 && prevAo <= 0) { // Bullish zero-line crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `Awesome Oscillator crossed above zero.`
+                    reason: `Awesome Oscillator crossed above zero.`,
+                    timestamp
                 };
             }
             if (latestAo < 0 && prevAo >= 0) { // Bearish zero-line crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `Awesome Oscillator crossed below zero.`
+                    reason: `Awesome Oscillator crossed below zero.`,
+                    timestamp
                 };
             }
             break;
         }
         case "DMI (ADX)": {
             if (ohlcv.length < DMI_LEN + DMI_ADX_SMOOTHING) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for DMI (ADX)." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for DMI (ADX).", timestamp };
             }
             const dmiResults = calculateDMI(ohlcv, DMI_LEN, DMI_ADX_SMOOTHING);
             const latestDmi = dmiResults[latestIndex];
             const prevDmi = dmiResults[latestIndex - 1];
 
             if (!latestDmi || !prevDmi || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate DMI/ADX." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate DMI/ADX.", timestamp };
             }
             
             const adxThreshold = 20;
@@ -471,94 +488,100 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `DMI+ crossed above DMI- with ADX > ${adxThreshold}.`
+                    reason: `DMI+ crossed above DMI- with ADX > ${adxThreshold}.`,
+                    timestamp
                 };
             }
             if (latestDmi.adx > adxThreshold && latestDmi.pdi < latestDmi.ndi && prevDmi.pdi >= prevDmi.ndi) { // Bearish crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `DMI+ crossed below DMI- with ADX > ${adxThreshold}.`
+                    reason: `DMI+ crossed below DMI- with ADX > ${adxThreshold}.`,
+                    timestamp
                 };
             }
             break;
         }
         case "SSL Channel": {
             if (ohlcv.length < SSL_PERIOD) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for SSL Channel." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for SSL Channel.", timestamp };
             }
             const sslResults = calculateSSLChannel(ohlcv, SSL_PERIOD);
             const latestSsl = sslResults[latestIndex];
             const prevSsl = sslResults[latestIndex - 1];
 
             if (!latestSsl || !prevSsl || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate SSL Channel." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate SSL Channel.", timestamp };
             }
 
             if (latestSsl.sslUp > latestSsl.sslDown && prevSsl.sslUp <= prevSsl.sslDown) { // Bullish crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `SSL Channel bullish crossover.`
+                    reason: `SSL Channel bullish crossover.`,
+                    timestamp
                 };
             }
             if (latestSsl.sslUp < latestSsl.sslDown && prevSsl.sslUp >= prevSsl.sslDown) { // Bearish crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `SSL Channel bearish crossover.`
+                    reason: `SSL Channel bearish crossover.`,
+                    timestamp
                 };
             }
             break;
         }
         case "Stochastic": {
             if (ohlcv.length < STOCH_PERIOD) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Stochastic." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for Stochastic.", timestamp };
             }
             const stochResults = calculateStochastic(ohlcv, STOCH_PERIOD, STOCH_SMOOTH_K, STOCH_SMOOTH_D);
             const latestStoch = stochResults[latestIndex];
             const prevStoch = stochResults[latestIndex - 1];
 
             if (!latestStoch || !prevStoch || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Stochastic." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Stochastic.", timestamp };
             }
             
             if (latestStoch.k > latestStoch.d && prevStoch.k <= prevStoch.d) { // Bullish crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `Stochastic %K crossed above %D.`
+                    reason: `Stochastic %K crossed above %D.`,
+                    timestamp
                 };
             }
             if (latestStoch.k < latestStoch.d && prevStoch.k >= prevStoch.d) { // Bearish crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `Stochastic %K crossed below %D.`
+                    reason: `Stochastic %K crossed below %D.`,
+                    timestamp
                 };
             }
             break;
@@ -566,36 +589,38 @@ const generateTradingSignalFlow = ai.defineFlow(
         case "TSI": {
             const closePrices = ohlcv.map(d => d.close);
             if (closePrices.length < TSI_LONG_PERIOD) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for TSI." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for TSI.", timestamp };
             }
             const tsiResults = calculateTSI(closePrices, TSI_LONG_PERIOD, TSI_SHORT_PERIOD, TSI_SIGNAL_PERIOD);
             const latestTsi = tsiResults[latestIndex];
             const prevTsi = tsiResults[latestIndex - 1];
 
             if (!latestTsi || !prevTsi || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate TSI." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate TSI.", timestamp };
             }
 
             if (latestTsi.tsi > latestTsi.signal && prevTsi.tsi <= prevTsi.signal) { // Bullish crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `TSI crossed above signal line.`
+                    reason: `TSI crossed above signal line.`,
+                    timestamp
                 };
             }
             if (latestTsi.tsi < latestTsi.signal && prevTsi.tsi >= prevTsi.signal) { // Bearish crossover
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `TSI crossed below signal line.`
+                    reason: `TSI crossed below signal line.`,
+                    timestamp
                 };
             }
             break;
@@ -604,7 +629,7 @@ const generateTradingSignalFlow = ai.defineFlow(
         case "2_EMA_CROSS": {
             const closePrices = ohlcv.map(d => d.close);
             if (closePrices.length < EMA_SLOW_PERIOD) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for EMA Cross." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for EMA Cross.", timestamp };
             }
             const fastEma = calculateEMA(closePrices, EMA_FAST_PERIOD);
             const slowEma = calculateEMA(closePrices, EMA_SLOW_PERIOD);
@@ -615,7 +640,7 @@ const generateTradingSignalFlow = ai.defineFlow(
             const prevSlow = slowEma[latestIndex - 1];
 
             if (!latestFast || !prevFast || !latestSlow || !prevSlow || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate EMAs." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate EMAs.", timestamp };
             }
             
             const is_bullish_cross = prevFast <= prevSlow && latestFast > latestSlow;
@@ -623,11 +648,12 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `Bullish ${EMA_FAST_PERIOD}/${EMA_SLOW_PERIOD} EMA crossover.`
+                    reason: `Bullish ${EMA_FAST_PERIOD}/${EMA_SLOW_PERIOD} EMA crossover.`,
+                    timestamp
                 };
             }
 
@@ -636,11 +662,12 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `Bearish ${EMA_FAST_PERIOD}/${EMA_SLOW_PERIOD} EMA crossover.`
+                    reason: `Bearish ${EMA_FAST_PERIOD}/${EMA_SLOW_PERIOD} EMA crossover.`,
+                    timestamp
                 };
             }
             break;
@@ -652,65 +679,69 @@ const generateTradingSignalFlow = ai.defineFlow(
             const prevChandelier = chandelierResults[latestIndex-1];
 
             if (!latestChandelier || !prevChandelier || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Chandelier Exit." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate Chandelier Exit.", timestamp };
             }
 
             if (latestChandelier.direction === 1 && prevChandelier.direction === -1) { // Bullish trend start
                 const entry_price = latestCandle.close;
                 const sl = latestChandelier.longStop;
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: "Price crossed above Chandelier Exit Short Stop."
+                    reason: "Price crossed above Chandelier Exit Short Stop.",
+                    timestamp
                 };
             }
             if (latestChandelier.direction === -1 && prevChandelier.direction === 1) { // Bearish trend start
                 const entry_price = latestCandle.close;
                 const sl = latestChandelier.shortStop;
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: "Price crossed below Chandelier Exit Long Stop."
+                    reason: "Price crossed below Chandelier Exit Long Stop.",
+                    timestamp
                 };
             }
             break;
         }
         case "PSAR": {
              if (ohlcv.length < 2) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for PSAR." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for PSAR.", timestamp };
             }
             const sarResults = calculateSAR(ohlcv, PSAR_START, PSAR_INCREMENT, PSAR_MAX);
             const latestSar = sarResults[latestIndex];
             const prevSar = sarResults[latestIndex-1];
 
             if (!latestSar || !prevSar || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate PSAR." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate PSAR.", timestamp };
             }
 
             if (latestSar > latestCandle.close && prevSar <= ohlcv[latestIndex - 1].close) { // Bearish reversal
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: "Parabolic SAR flipped above price."
+                    reason: "Parabolic SAR flipped above price.",
+                    timestamp
                 };
             }
             if (latestSar < latestCandle.close && prevSar >= ohlcv[latestIndex - 1].close) { // Bullish reversal
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: "Parabolic SAR flipped below price."
+                    reason: "Parabolic SAR flipped below price.",
+                    timestamp
                 };
             }
             break;
@@ -718,7 +749,7 @@ const generateTradingSignalFlow = ai.defineFlow(
 
         case "ROC": {
             if (ohlcv.length < ROC_PERIOD) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for ROC." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for ROC.", timestamp };
             }
             const closePrices = ohlcv.map(d => d.close);
             const rocResults = calculateROC(closePrices, ROC_PERIOD);
@@ -726,29 +757,31 @@ const generateTradingSignalFlow = ai.defineFlow(
             const prevRoc = rocResults[latestIndex-1];
 
             if (latestRoc === null || prevRoc === null || latestAtr === null) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate ROC." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate ROC.", timestamp };
             }
 
             if (latestRoc > 0 && prevRoc <= 0) { // Bullish crossover zero line
                  const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: "Rate of Change (ROC) crossed above zero."
+                    reason: "Rate of Change (ROC) crossed above zero.",
+                    timestamp
                 };
             }
              if (latestRoc < 0 && prevRoc >= 0) { // Bearish crossover zero line
                  const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: "Rate of Change (ROC) crossed below zero."
+                    reason: "Rate of Change (ROC) crossed below zero.",
+                    timestamp
                 };
             }
             break;
@@ -757,7 +790,7 @@ const generateTradingSignalFlow = ai.defineFlow(
         case "RSI": {
             const rsiLevel = 50;
             if (ohlcv.length < RSI_PERIOD + 1) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for RSI." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for RSI.", timestamp };
             }
             const closePrices = ohlcv.map(d => d.close);
             const rsiResults = calculateRSI(closePrices, RSI_PERIOD);
@@ -765,29 +798,31 @@ const generateTradingSignalFlow = ai.defineFlow(
             const prevRsi = rsiResults[latestIndex-1];
 
             if (latestRsi === null || prevRsi === null || latestAtr === null) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate RSI." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate RSI.", timestamp };
             }
 
             if (latestRsi > rsiLevel && prevRsi <= rsiLevel) { // Bullish crossover midline
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: `RSI crossed above ${rsiLevel}.`
+                    reason: `RSI crossed above ${rsiLevel}.`,
+                    timestamp
                 };
             }
             if (latestRsi < rsiLevel && prevRsi >= rsiLevel) { // Bearish crossover midline
                  const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: `RSI crossed below ${rsiLevel}.`
+                    reason: `RSI crossed below ${rsiLevel}.`,
+                    timestamp
                 };
             }
             break;
@@ -795,14 +830,14 @@ const generateTradingSignalFlow = ai.defineFlow(
 
         case "SUPERTREND": {
             if (ohlcv.length < SUPERTREND_PERIOD) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for SuperTrend." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for SuperTrend.", timestamp };
             }
             const superTrendResults = calculateSuperTrend(ohlcv, SUPERTREND_PERIOD, SUPERTREND_MULTIPLIER);
             const latestSuperTrend = superTrendResults[latestIndex];
             const prevSuperTrend = superTrendResults[latestIndex - 1];
 
             if (!latestSuperTrend || !prevSuperTrend) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate SuperTrend." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate SuperTrend.", timestamp };
             }
             
             const is_bullish_cross = latestSuperTrend.direction === 1 && prevSuperTrend.direction === -1;
@@ -812,22 +847,24 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = latestSuperTrend.superTrend;
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: "Price crossed above SuperTrend."
+                    reason: "Price crossed above SuperTrend.",
+                    timestamp
                 };
             }
             if (is_bearish_cross) {
                 const entry_price = latestCandle.close;
                 const sl = latestSuperTrend.superTrend;
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: "Price crossed below SuperTrend."
+                    reason: "Price crossed below SuperTrend.",
+                    timestamp
                 };
             }
             break;
@@ -836,20 +873,20 @@ const generateTradingSignalFlow = ai.defineFlow(
         case "MACD":
         default: {
             if (ohlcv.length < MACD_SLOW_PERIOD + MACD_SIGNAL_PERIOD) {
-                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for MACD." };
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data for MACD.", timestamp };
             }
             const closePrices = ohlcv.map(d => d.close);
             const macdResults = calculateMACD(closePrices, MACD_FAST_PERIOD, MACD_SLOW_PERIOD, MACD_SIGNAL_PERIOD);
 
             if (latestIndex < 1 || macdResults.length <= latestIndex || atrResults.length <= latestIndex || !latestAtr) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data points." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough data points.", timestamp };
             }
             
             const latest = macdResults[latestIndex];
             const previous = macdResults[latestIndex - 1];
 
             if (!latest || !previous) {
-                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate indicators." };
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate indicators.", timestamp };
             }
 
             const is_bullish_cross = previous.macdLine <= previous.signalLine && latest.macdLine > latest.signalLine;
@@ -857,11 +894,12 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price - (latestAtr * 2);
                 const risk = entry_price - sl;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
                 return {
                     signalType: "LONG", asset: symbol, timeframe, entry: entry_price, 
                     tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
-                    reason: "Bullish MACD crossover."
+                    reason: "Bullish MACD crossover.",
+                    timestamp
                 };
             }
 
@@ -870,17 +908,18 @@ const generateTradingSignalFlow = ai.defineFlow(
                 const entry_price = latestCandle.close;
                 const sl = entry_price + (latestAtr * 2);
                 const risk = sl - entry_price;
-                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT." };
+                if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
                 return {
                     signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
                     tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
-                    reason: "Bearish MACD crossover."
+                    reason: "Bearish MACD crossover.",
+                    timestamp
                 };
             }
             break;
         }
     }
 
-    return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Trading conditions were not met." };
+    return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Trading conditions were not met.", timestamp };
   }
 );

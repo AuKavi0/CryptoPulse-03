@@ -38,7 +38,8 @@ export const GenerateTradingSignalOutputSchema = z.object({
   tp1: z.number().nullable().describe("The first take-profit target."),
   tp2: z.number().nullable().describe("The second take-profit target."),
   sl: z.number().nullable().describe("The suggested stop-loss price."),
-  reason: z.string().describe("A brief explanation of why the signal was or was not generated.")
+  reason: z.string().describe("A brief explanation of why the signal was or was not generated."),
+  timestamp: z.string().describe("The UTC timestamp when the signal was generated."),
 });
 export type GenerateTradingSignalOutput = z.infer<typeof GenerateTradingSignalOutputSchema>;
 

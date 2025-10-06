@@ -87,6 +87,15 @@ export function TradingSignalsSheet({
 
     const noSignalsMessage = signalState.data?.[0]?.reason || "Trading conditions were not met.";
 
+    const formatSignalTime = (timestamp: string) => {
+        return new Date(timestamp).toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+        });
+    };
+
     return (
         <Card className="h-full flex flex-col">
             <CardHeader>
@@ -140,7 +149,12 @@ export function TradingSignalsSheet({
                                 <Card key={`${signal.asset}-${index}`} className={cn("w-full", signal.signalType === "LONG" && "bg-green-900/20 border-green-500", signal.signalType === "SHORT" && "bg-red-900/20 border-red-500")}>
                                     <CardHeader>
                                         <CardTitle className="flex items-center justify-between">
-                                            <span>{signal.asset.replace('.P', '')} ({signal.timeframe})</span>
+                                            <div className="flex flex-col gap-1">
+                                                <span>{signal.asset.replace('.P', '')} ({signal.timeframe})</span>
+                                                <span className="text-xs font-normal text-muted-foreground">
+                                                    Generated: {formatSignalTime(signal.timestamp)}
+                                                </span>
+                                            </div>
                                             <Badge variant={signal.signalType === "LONG" ? "default" : "destructive"} className={cn(signal.signalType === "LONG" && "bg-green-500 text-white", signal.signalType === "SHORT" && "bg-red-500 text-white")}>
                                                 {signal.signalType === "LONG" ? <ArrowUp className="mr-1 h-4 w-4"/> : <ArrowDown className="mr-1 h-4 w-4"/>}
                                                 {signal.signalType.replace('_', ' ')}
