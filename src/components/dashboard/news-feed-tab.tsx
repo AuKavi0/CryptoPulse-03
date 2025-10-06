@@ -1,36 +1,19 @@
 
 "use client";
 
-import { useState, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/hooks/use-toast";
-import { getNewsFeed } from "@/app/actions";
-import { type NewsArticle } from '@/app/lib/schemas';
 import { Building2, Clock, Sparkles } from "lucide-react";
+import { type NewsFeedState } from "../dashboard";
 
-export function NewsFeedTab() {
-    const [newsFeed, setNewsFeed] = useState<{ loading: boolean, articles: NewsArticle[] }>({ loading: false, articles: [] });
-    const { toast } = useToast();
+interface NewsFeedTabProps {
+    newsFeed: NewsFeedState;
+    fetchNews: () => void;
+}
 
-    const fetchNews = useCallback(async () => {
-        setNewsFeed({ loading: true, articles: [] });
-        try {
-            const topics = ["Meme coin hype", "Solana ecosystem", "Base chain narrative", "AI-related crypto tokens", "Upcoming token unlocks", "Influencer mentions"];
-            const result = await getNewsFeed({ topics, sourceUrl: "https://www.binance.com/en/support/announcement/list/48" });
-            if (result.articles.length === 0) {
-              toast({ title: "No News Found", description: "The AI didn't find any relevant news this time. Try again later.", variant: "default" });
-            }
-            setNewsFeed({ loading: false, articles: result.articles });
-        } catch (error) {
-            console.error("Error fetching news:", error);
-            toast({ title: "Error Fetching News", description: "Could not generate news feed from AI.", variant: "destructive" });
-            setNewsFeed({ loading: false, articles: [] });
-        }
-    }, [toast]);
-
+export function NewsFeedTab({ newsFeed, fetchNews }: NewsFeedTabProps) {
     return (
         <Card className="h-full flex flex-col">
             <CardHeader>

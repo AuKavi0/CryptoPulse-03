@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { SYMBOLS_TO_WATCH } from "@/lib/constants";
-import { getSummary, getTradingSignal, getAllTradingSignalsAction, getSignalAnalysis } from "@/app/actions";
+import { getSummary, getTradingSignal, getAllTradingSignalsAction, getSignalAnalysis, getNewsFeed } from "@/app/actions";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,7 +21,7 @@ import { AlertsTab } from './dashboard/alerts-tab';
 import { ChartPanel } from './dashboard/chart-panel';
 import { TradingSignalsSheet } from './dashboard/trading-signals-sheet';
 import { NewsFeedTab } from './dashboard/news-feed-tab';
-import { GenerateTradingSignalInput, type GenerateTradingSignalOutput } from '@/app/lib/schemas';
+import { type GenerateTradingSignalInput, type GenerateTradingSignalOutput, type NewsArticle } from '@/app/lib/schemas';
 
 const MAX_HISTORY_POINTS = 720;
 const HISTORY_FETCH_BATCH_SIZE = 20;
@@ -70,6 +70,11 @@ export type AnalysisState = {
     isOpen: boolean;
 };
 
+export type NewsFeedState = {
+    loading: boolean;
+    articles: NewsArticle[];
+}
+
 export const formatPriceFixed = (price: number | null) => {
     if (price === null) return 'N/A';
     if (price < 10) {
@@ -107,7 +112,7 @@ function MainContent({ activeView, ...props }: any) {
     case 'signals':
         return <TradingSignalsSheet {...props.tradingSignalsProps} />;
     case 'news':
-        return <NewsFeedTab />;
+        return <NewsFeedTab {...props.newsFeedProps} />;
     default:
       return <DashboardView {...props} />;
   }
@@ -210,12 +215,15 @@ export function Dashboard() {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [activeView, setActiveView] = useState('dashboard');
   
-  // State for Trading Signals, lifted from TradingSignalsSheet
+  // State for Trading Signals
   const [signalState, setSignalState] = useState<SignalState>({ loading: false, data: null, error: null });
   const [analysisState, setAnalysisState] = useState<AnalysisState>({ signal: null, analysisText: null, loading: false, isOpen: false });
   const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("SUPER_SIGNAL");
   const [selectedTimeframe, setSelectedTimeframe] = useState<Timeframe>("1h");
   const [selectedSignalSymbol, setSelectedSignalSymbol] = useState(SYMBOLS_TO_WATCH[0]);
+
+  // State for News Feed
+  const [newsFeed, setNewsFeed] = useState<NewsFeedState>({ loading: false, articles: [] });
 
   const lastAlertTimestampsRef = useRef<Record<string, number>>({});
   const thresholdRef = useRef(threshold);
@@ -233,23 +241,6 @@ export function Dashboard() {
     setSelectedChartSymbol(symbol);
     setActiveView('alerts');
   }, []);
-
-  useEffect(() => {
-    if (!isClient) return;
-
-    const newAlerts = allAlerts.slice(alertCountRef.current);
-    if (newAlerts.length > 0) {
-      newAlerts.forEach(alert => {
-        toast({
-            title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
-            description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-            onClick: () => handleToastClick(alert.symbol)
-        });
-      });
-      alertCountRef.current = allAlerts.length;
-    }
-  }, [allAlerts, isClient, toast, handleToastClick]);
-
 
   const processPriceData = useCallback((data: MiniTicker[]) => {
     const now = Date.now();
@@ -317,6 +308,21 @@ export function Dashboard() {
       return nextPrices;
     });
   }, []); 
+
+  useEffect(() => {
+    const newAlerts = allAlerts.slice(alertCountRef.current);
+    if (newAlerts.length > 0) {
+        newAlerts.forEach(alert => {
+            toast({
+                title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
+                description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+                onClick: () => handleToastClick(alert.symbol)
+            });
+        });
+        alertCountRef.current = allAlerts.length;
+    }
+}, [allAlerts, toast, handleToastClick]);
+
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -418,6 +424,22 @@ export function Dashboard() {
     }
   };
 
+  const handleFetchNews = useCallback(async () => {
+    setNewsFeed({ loading: true, articles: [] });
+    try {
+        const topics = ["Meme coin hype", "Solana ecosystem", "Base chain narrative", "AI-related crypto tokens", "Upcoming token unlocks", "Influencer mentions"];
+        const result = await getNewsFeed({ topics, sourceUrl: "https://www.binance.com/en/support/announcement/list/48" });
+        if (result.articles.length === 0) {
+          toast({ title: "No News Found", description: "The AI didn't find any relevant news this time. Try again later.", variant: "default" });
+        }
+        setNewsFeed({ loading: false, articles: result.articles });
+    } catch (error) {
+        console.error("Error fetching news:", error);
+        toast({ title: "Error Fetching News", description: "Could not generate news feed from AI.", variant: "destructive" });
+        setNewsFeed({ loading: false, articles: [] });
+    }
+  }, [toast]);
+
   const alertChartData = useMemo(() => {
       if (!isClient || !alerts[selectedChartSymbol] || alerts[selectedChartSymbol].length < 1) return [];
       const chartPoints = alerts[selectedChartSymbol].flatMap(a => [
@@ -466,6 +488,10 @@ export function Dashboard() {
         handleAnalyzeSignal,
         setAnalysisState,
         handleAnalysisDialogChange
+    },
+    newsFeedProps: {
+        newsFeed,
+        fetchNews: handleFetchNews,
     }
   };
 
