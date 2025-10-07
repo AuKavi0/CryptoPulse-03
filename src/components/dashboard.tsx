@@ -231,33 +231,14 @@ export function Dashboard() {
   // State for News Feed
   const [newsFeed, setNewsFeed] = useState<NewsFeedState>({ loading: false, articles: [] });
 
-  const previousPricesRef = useRef<Record<string, number>>({});
-  const lastAlertTimestampsRef = useRef<Record<string, number>>({});
-  const thresholdRef = useRef(threshold);
-  const dataQueueRef = useRef<BookTicker[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
 
 
-  useEffect(() => {
-    thresholdRef.current = threshold;
-  }, [threshold]);
-  
   useEffect(() => { setIsClient(true); }, []);
   
   const allAlerts = useMemo(() => Object.values(alerts).flat(), [alerts]);
 
-  const handleToastClick = useCallback((symbol: string) => {
-    startTransition(() => {
-      setSelectedChartSymbol(symbol);
-      setActiveView('alerts');
-    });
-  }, []);
-
-  const processPriceData = useCallback((data: BookTicker) => {
-      // This function is now a no-op for diagnostics
-  }, []); 
-
-  // Diagnostic-only WebSocket connection
+  // Pure diagnostic WebSocket connection
   useEffect(() => {
     if (!isClient) return;
 
@@ -277,7 +258,8 @@ export function Dashboard() {
     };
 
     ws.onmessage = (event) => {
-        console.log("DIAGNOSTIC: Received message:", event.data);
+        // This is purely for diagnostics. We are not processing the data yet.
+        console.log("DIAGNOSTIC: Raw message received:", event.data);
     };
 
     ws.onerror = (event) => {
@@ -321,7 +303,6 @@ export function Dashboard() {
                 initialHistory[result.symbol] = result.historyData;
                 const priceData = { current: result.currentPrice, change: 0, previous: result.currentPrice };
                 initialPrices[result.symbol] = priceData;
-                previousPricesRef.current[result.symbol] = result.currentPrice;
             }
         });
         setPriceHistory(prev => ({...prev, ...initialHistory}));
