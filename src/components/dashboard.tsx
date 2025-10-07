@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -265,79 +266,94 @@ export function Dashboard() {
 
       const itemsToProcess = dataQueueRef.current.splice(0, dataQueueRef.current.length);
       
-      const updatedPrices: Record<string, PriceData> = {};
-      const updatedHistory: Record<string, {time: string, price: number}[]> = {};
-      const newAlerts: Alert[] = [];
+      setPrices(prevPrices => {
+          const updatedPrices = { ...prevPrices };
+          const newAlerts: Alert[] = [];
+          const updatedHistory: Record<string, {time: string, price: number}[]> = {};
 
-      itemsToProcess.forEach(item => {
-        const symbol = item.s + '.P';
-        if (!SYMBOLS_TO_WATCH.includes(symbol)) return;
+          itemsToProcess.forEach(item => {
+              const symbol = item.s + '.P';
+              if (!SYMBOLS_TO_WATCH.includes(symbol)) return;
 
-        const newPrice = parseFloat(item.c);
-        const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        
-        const oldPriceData = prices[symbol] ?? previousPricesRef.current[symbol];
-        const oldPriceForCalc = typeof oldPriceData === 'object' ? oldPriceData.current : oldPriceData;
-        
-        const change = oldPriceForCalc ? ((newPrice - oldPriceForCalc) / oldPriceForCalc) * 100 : 0;
-        
-        updatedPrices[symbol] = {
-            current: newPrice,
-            change: change,
-            previous: oldPriceForCalc ?? newPrice,
-        };
+              const newPrice = parseFloat(item.c);
+              const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+              
+              const oldPriceForCalc = updatedPrices[symbol]?.current ?? previousPricesRef.current[symbol];
+              
+              const change = oldPriceForCalc ? ((newPrice - oldPriceForCalc) / oldPriceForCalc) * 100 : 0;
+              
+              updatedPrices[symbol] = {
+                  current: newPrice,
+                  change: change,
+                  previous: oldPriceForCalc ?? newPrice,
+              };
 
-        if (!updatedHistory[symbol]) updatedHistory[symbol] = priceHistory[symbol] ? [...priceHistory[symbol]] : [];
-        updatedHistory[symbol].push({ time: currentTime, price: newPrice });
-        if (updatedHistory[symbol].length > MAX_HISTORY_POINTS) {
-          updatedHistory[symbol].shift();
-        }
+              // Batch history updates
+              if (!updatedHistory[symbol]) updatedHistory[symbol] = priceHistory[symbol] ? [...priceHistory[symbol]] : [];
+              updatedHistory[symbol].push({ time: currentTime, price: newPrice });
+              if (updatedHistory[symbol].length > MAX_HISTORY_POINTS) {
+                updatedHistory[symbol].shift();
+              }
 
-        const oldPriceForAlert = previousPricesRef.current[symbol];
-        if (oldPriceForAlert && oldPriceForAlert !== newPrice) {
-            const changePercent = ((newPrice - oldPriceForAlert) / oldPriceForAlert) * 100;
-            const now = Date.now();
-            const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
+              // Alert logic
+              const oldPriceForAlert = previousPricesRef.current[symbol];
+              if (oldPriceForAlert && oldPriceForAlert !== newPrice) {
+                  const changePercent = ((newPrice - oldPriceForAlert) / oldPriceForAlert) * 100;
+                  const now = Date.now();
+                  const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
 
-            if (Math.abs(changePercent) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
-                lastAlertTimestampsRef.current[symbol] = now;
-                newAlerts.push({
-                    id: `${symbol}_${now}_${Math.random()}`,
-                    symbol,
-                    percent: changePercent,
-                    old: oldPriceForAlert,
-                    new: newPrice,
-                    time: currentTime,
-                });
-            }
-        }
-        previousPricesRef.current[symbol] = newPrice;
-      });
-
-      setPrices(prev => ({...prev, ...updatedPrices}));
-      setPriceHistory(prev => ({...prev, ...updatedHistory}));
-      
-      if (newAlerts.length > 0) {
-        setAlerts(prevAlerts => {
-          const nextAlertsState = { ...prevAlerts };
-          newAlerts.forEach(alert => {
-            if (!nextAlertsState[alert.symbol]) {
-              nextAlertsState[alert.symbol] = [];
-            }
-            const lastAlert = nextAlertsState[alert.symbol][0];
-            if (!lastAlert || lastAlert.old !== alert.old || lastAlert.new !== alert.new) {
-              nextAlertsState[alert.symbol].unshift(alert);
-            }
+                  if (Math.abs(changePercent) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+                      lastAlertTimestampsRef.current[symbol] = now;
+                      newAlerts.push({
+                          id: `${symbol}_${now}_${Math.random()}`,
+                          symbol,
+                          percent: changePercent,
+                          old: oldPriceForAlert,
+                          new: newPrice,
+                          time: currentTime,
+                      });
+                  }
+              }
+              previousPricesRef.current[symbol] = newPrice;
           });
-          return nextAlertsState;
-        });
-      }
+
+          // Batch history state update
+          if(Object.keys(updatedHistory).length > 0) {
+            setPriceHistory(prevHistory => {
+              const newHistory = {...prevHistory};
+              for(const symbol in updatedHistory) {
+                newHistory[symbol] = updatedHistory[symbol];
+              }
+              return newHistory;
+            });
+          }
+          
+          // Batch alerts state update
+          if (newAlerts.length > 0) {
+            setAlerts(prevAlerts => {
+              const nextAlertsState = { ...prevAlerts };
+              newAlerts.forEach(alert => {
+                if (!nextAlertsState[alert.symbol]) {
+                  nextAlertsState[alert.symbol] = [];
+                }
+                 // Prevent adding an identical alert (same old and new price)
+                const lastAlert = nextAlertsState[alert.symbol][0];
+                if (!lastAlert || lastAlert.old !== alert.old || lastAlert.new !== alert.new) {
+                  nextAlertsState[alert.symbol].unshift(alert);
+                }
+              });
+              return nextAlertsState;
+            });
+          }
+
+          return updatedPrices;
+      });
 
     }, PROCESSING_INTERVAL_MS);
 
     return () => clearInterval(intervalId);
 
-  }, [isClient, prices, priceHistory]);
+  }, [isClient, priceHistory]);
 
 
   useEffect(() => {
@@ -404,7 +420,10 @@ export function Dashboard() {
 
   useEffect(() => {
     if (!isClient) return;
-    if (wsRef.current) return;
+
+    if (wsRef.current) {
+      wsRef.current.close();
+    }
 
     const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@miniTicker`).join('/');
     const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
@@ -426,7 +445,6 @@ export function Dashboard() {
     };
     
     ws.onclose = () => {
-        // console.log("WebSocket closed");
         wsRef.current = null;
     };
 
