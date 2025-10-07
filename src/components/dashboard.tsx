@@ -595,5 +595,3 @@ export function Dashboard() {
     </div>
   );
 }
-
-    
