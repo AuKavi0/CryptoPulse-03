@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -328,15 +327,21 @@ export function Dashboard() {
             });
           }
           
-          // Batch alerts state update
           if (newAlerts.length > 0) {
+            newAlerts.forEach(alert => {
+                toast({
+                    title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
+                    description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+                    onClick: () => handleToastClick(alert.symbol)
+                });
+            });
+
             setAlerts(prevAlerts => {
               const nextAlertsState = { ...prevAlerts };
               newAlerts.forEach(alert => {
                 if (!nextAlertsState[alert.symbol]) {
                   nextAlertsState[alert.symbol] = [];
                 }
-                 // Prevent adding an identical alert (same old and new price)
                 const lastAlert = nextAlertsState[alert.symbol][0];
                 if (!lastAlert || lastAlert.old !== alert.old || lastAlert.new !== alert.new) {
                   nextAlertsState[alert.symbol].unshift(alert);
@@ -353,23 +358,7 @@ export function Dashboard() {
 
     return () => clearInterval(intervalId);
 
-  }, [isClient, priceHistory]);
-
-
-  useEffect(() => {
-    const newAlerts = allAlerts.slice(alertCountRef.current);
-    if (newAlerts.length > 0) {
-        newAlerts.forEach(alert => {
-            toast({
-                title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
-                description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-                onClick: () => handleToastClick(alert.symbol)
-            });
-        });
-        alertCountRef.current = allAlerts.length;
-    }
-}, [allAlerts, toast, handleToastClick]);
-
+  }, [isClient, priceHistory, toast, handleToastClick]);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -595,3 +584,5 @@ export function Dashboard() {
     </div>
   );
 }
+
+    
