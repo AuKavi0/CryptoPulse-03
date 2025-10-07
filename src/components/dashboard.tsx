@@ -266,84 +266,86 @@ export function Dashboard() {
 
       const itemsToProcess = dataQueueRef.current.splice(0, dataQueueRef.current.length);
       const newAlerts: Alert[] = [];
-      const updatedPrices = { ...prices };
-      const updatedHistory: Record<string, {time: string, price: number}[]> = {};
-
-      itemsToProcess.forEach(item => {
-          const symbol = item.s + '.P';
-          if (!SYMBOLS_TO_WATCH.includes(symbol)) return;
-
-          const newPrice = parseFloat(item.b);
-          const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-          
-          const oldPriceForCalc = updatedPrices[symbol]?.current ?? previousPricesRef.current[symbol];
-          
-          const change = oldPriceForCalc ? ((newPrice - oldPriceForCalc) / oldPriceForCalc) * 100 : 0;
-          
-          updatedPrices[symbol] = {
-              current: newPrice,
-              change: change,
-              previous: oldPriceForCalc ?? newPrice,
-          };
-
-          // Batch history updates
-          if (!updatedHistory[symbol]) updatedHistory[symbol] = priceHistory[symbol] ? [...priceHistory[symbol]] : [];
-          updatedHistory[symbol].push({ time: currentTime, price: newPrice });
-          if (updatedHistory[symbol].length > MAX_HISTORY_POINTS) {
-            updatedHistory[symbol].shift();
-          }
-
-          // Alert logic
-          const oldPriceForAlert = previousPricesRef.current[symbol];
-          if (oldPriceForAlert && oldPriceForAlert !== newPrice) {
-              const changePercent = ((newPrice - oldPriceForAlert) / oldPriceForAlert) * 100;
-              const now = Date.now();
-              const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
-
-              if (Math.abs(changePercent) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
-                  lastAlertTimestampsRef.current[symbol] = now;
-                  const newAlert = {
-                      id: `${symbol}_${now}_${Math.random()}`,
-                      symbol,
-                      percent: changePercent,
-                      old: oldPriceForAlert,
-                      new: newPrice,
-                      time: currentTime,
-                  };
-                  newAlerts.push(newAlert);
-              }
-          }
-          previousPricesRef.current[symbol] = newPrice;
-      });
-
+      
       startTransition(() => {
-        setPrices(prevPrices => ({ ...prevPrices, ...updatedPrices }));
+        setPrices(prevPrices => {
+            const updatedPrices = { ...prevPrices };
+            const updatedHistory: Record<string, {time: string, price: number}[]> = {};
 
-        if(Object.keys(updatedHistory).length > 0) {
-          setPriceHistory(prevHistory => {
-            const newHistory = {...prevHistory};
-            for(const symbol in updatedHistory) {
-              newHistory[symbol] = updatedHistory[symbol];
-            }
-            return newHistory;
-          });
-        }
-        
-        if (newAlerts.length > 0) {
-          setAlerts(prevAlerts => {
-            const nextAlertsState = { ...prevAlerts };
-            newAlerts.forEach(alert => {
-              if (!nextAlertsState[alert.symbol]) {
-                nextAlertsState[alert.symbol] = [];
-              }
-              const lastAlert = nextAlertsState[alert.symbol][0];
-              if (!lastAlert || lastAlert.old !== alert.old || lastAlert.new !== alert.new) {
-                nextAlertsState[alert.symbol].unshift(alert);
-              }
+            itemsToProcess.forEach(item => {
+                const symbol = item.s + '.P';
+                if (!SYMBOLS_TO_WATCH.includes(symbol)) return;
+
+                const newPrice = parseFloat(item.b);
+                const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                
+                const oldPriceForCalc = updatedPrices[symbol]?.current ?? previousPricesRef.current[symbol];
+                
+                const change = oldPriceForCalc ? ((newPrice - oldPriceForCalc) / oldPriceForCalc) * 100 : 0;
+                
+                updatedPrices[symbol] = {
+                    current: newPrice,
+                    change: change,
+                    previous: oldPriceForCalc ?? newPrice,
+                };
+
+                // Batch history updates
+                if (!updatedHistory[symbol]) updatedHistory[symbol] = priceHistory[symbol] ? [...priceHistory[symbol]] : [];
+                updatedHistory[symbol].push({ time: currentTime, price: newPrice });
+                if (updatedHistory[symbol].length > MAX_HISTORY_POINTS) {
+                    updatedHistory[symbol].shift();
+                }
+
+                // Alert logic
+                const oldPriceForAlert = previousPricesRef.current[symbol];
+                if (oldPriceForAlert && oldPriceForAlert !== newPrice) {
+                    const changePercent = ((newPrice - oldPriceForAlert) / oldPriceForAlert) * 100;
+                    const now = Date.now();
+                    const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
+
+                    if (Math.abs(changePercent) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+                        lastAlertTimestampsRef.current[symbol] = now;
+                        const newAlert = {
+                            id: `${symbol}_${now}_${Math.random()}`,
+                            symbol,
+                            percent: changePercent,
+                            old: oldPriceForAlert,
+                            new: newPrice,
+                            time: currentTime,
+                        };
+                        newAlerts.push(newAlert);
+                    }
+                }
+                previousPricesRef.current[symbol] = newPrice;
             });
-            return nextAlertsState;
-          });
-        }
+
+            if(Object.keys(updatedHistory).length > 0) {
+                setPriceHistory(prevHistory => {
+                    const newHistory = {...prevHistory};
+                    for(const symbol in updatedHistory) {
+                        newHistory[symbol] = updatedHistory[symbol];
+                    }
+                    return newHistory;
+                });
+            }
+            
+            if (newAlerts.length > 0) {
+                setAlerts(prevAlerts => {
+                    const nextAlertsState = { ...prevAlerts };
+                    newAlerts.forEach(alert => {
+                        if (!nextAlertsState[alert.symbol]) {
+                            nextAlertsState[alert.symbol] = [];
+                        }
+                        const lastAlert = nextAlertsState[alert.symbol][0];
+                        if (!lastAlert || lastAlert.old !== alert.old || lastAlert.new !== alert.new) {
+                            nextAlertsState[alert.symbol].unshift(alert);
+                        }
+                    });
+                    return nextAlertsState;
+                });
+            }
+            return updatedPrices;
+        });
       });
       
       if (newAlerts.length > 0) {
@@ -360,7 +362,7 @@ export function Dashboard() {
 
     return () => clearInterval(intervalId);
 
-  }, [isClient, prices, priceHistory, toast, handleToastClick]);
+  }, [isClient, priceHistory, toast, handleToastClick]);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -586,5 +588,3 @@ export function Dashboard() {
     </div>
   );
 }
-
-    
