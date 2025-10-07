@@ -45,14 +45,14 @@ export type Alert = {
 
 type BinanceKlinesResponse = (string | number)[][];
 
-type MiniTickerStream = {
+type BookTickerStream = {
     stream: string;
-    data: MiniTicker;
+    data: BookTicker;
 };
 
-type MiniTicker = {
-    s: string;
-    c: string;
+type BookTicker = {
+    s: string; // symbol
+    b: string; // best bid price
 };
 
 // Types for Trading Signals
@@ -234,7 +234,7 @@ export function Dashboard() {
   const previousPricesRef = useRef<Record<string, number>>({});
   const lastAlertTimestampsRef = useRef<Record<string, number>>({});
   const thresholdRef = useRef(threshold);
-  const dataQueueRef = useRef<MiniTicker[]>([]);
+  const dataQueueRef = useRef<BookTicker[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
 
 
@@ -253,7 +253,7 @@ export function Dashboard() {
     });
   }, []);
 
-  const processPriceData = useCallback((data: MiniTicker) => {
+  const processPriceData = useCallback((data: BookTicker) => {
       dataQueueRef.current.push(data);
   }, []); 
 
@@ -266,7 +266,6 @@ export function Dashboard() {
 
       const itemsToProcess = dataQueueRef.current.splice(0, dataQueueRef.current.length);
       const newAlerts: Alert[] = [];
-      
       const updatedPrices = { ...prices };
       const updatedHistory: Record<string, {time: string, price: number}[]> = {};
 
@@ -274,7 +273,7 @@ export function Dashboard() {
           const symbol = item.s + '.P';
           if (!SYMBOLS_TO_WATCH.includes(symbol)) return;
 
-          const newPrice = parseFloat(item.c);
+          const newPrice = parseFloat(item.b);
           const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
           
           const oldPriceForCalc = updatedPrices[symbol]?.current ?? previousPricesRef.current[symbol];
@@ -318,7 +317,7 @@ export function Dashboard() {
       });
 
       startTransition(() => {
-        setPrices(updatedPrices);
+        setPrices(prevPrices => ({ ...prevPrices, ...updatedPrices }));
 
         if(Object.keys(updatedHistory).length > 0) {
           setPriceHistory(prevHistory => {
@@ -416,14 +415,14 @@ export function Dashboard() {
       wsRef.current.close();
     }
 
-    const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@miniTicker`).join('/');
+    const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@bookTicker`).join('/');
     const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
     
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
     ws.onmessage = (event) => {
-        const message: MiniTickerStream = JSON.parse(event.data);
+        const message: BookTickerStream = JSON.parse(event.data);
         processPriceData(message.data);
     };
 
@@ -587,3 +586,5 @@ export function Dashboard() {
     </div>
   );
 }
+
+    
