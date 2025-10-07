@@ -5,9 +5,13 @@ Welcome to Crypto Pulse, a comprehensive, real-time cryptocurrency monitoring da
 
 ## Key Features
 
-### 1. Live Price Tracking
+### 1. Live Price Tracking & Data Efficiency
 - **Real-time Data**: Connects directly to the Binance API to stream live prices for over 400 cryptocurrency perpetual symbols.
+- **Efficient WebSocket Strategy**: The application uses an individual `@trade` stream for each symbol. This is a highly efficient approach, as the WebSocket only sends a data packet when a trade actually occurs, meaning a price change has happened. This avoids a constant "firehose" of redundant data, significantly reducing internet bandwidth consumption.
 - **Searchable List**: The main view includes a live-updating list of all monitored symbols, which can be instantly filtered using the search bar.
+
+#### Estimated Data Usage
+Based on the efficient `@trade` stream, the estimated data consumption is very low. A single trade message is approximately 150 bytes. Even with a high-end average assumption of one trade every few seconds per symbol, the total monthly data usage is estimated to be in the range of **15-30 GB per month**. Actual usage will vary with market volatility and is often lower.
 
 ### 2. Customizable Price Change Alerts
 - **Threshold Slider**: A simple slider in the header allows you to set a percentage threshold (e.g., 0.5%).
