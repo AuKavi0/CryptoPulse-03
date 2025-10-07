@@ -414,21 +414,33 @@ export function Dashboard() {
     if (!isClient) return;
 
     if (wsRef.current) {
-      wsRef.current.close();
+        console.log("Closing previous WebSocket connection.");
+        wsRef.current.close();
     }
 
     const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@bookTicker`).join('/');
     const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
     
+    console.log("Attempting to connect to WebSocket:", wsUrl);
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
-    ws.onmessage = (event) => {
-        const message: BookTickerStream = JSON.parse(event.data);
-        processPriceData(message.data);
+    ws.onopen = () => {
+        console.log("✅ WebSocket Connected!");
     };
 
-    ws.onerror = () => {
+    ws.onmessage = (event) => {
+        try {
+            const message: BookTickerStream = JSON.parse(event.data);
+            console.log("➡️ Received message:", message);
+            processPriceData(message.data);
+        } catch (error) {
+            console.error("Error parsing WebSocket message:", error);
+        }
+    };
+
+    ws.onerror = (event) => {
+        console.error("❌ WebSocket Error:", event);
         toast({
             title: "WebSocket Error",
             description: "Could not connect to live price feed. Please refresh the page.",
@@ -436,12 +448,14 @@ export function Dashboard() {
         });
     };
     
-    ws.onclose = () => {
+    ws.onclose = (event) => {
+        console.log("WebSocket connection closed:", event);
         wsRef.current = null;
     };
 
     return () => {
         if (wsRef.current) {
+            console.log("Closing WebSocket connection on cleanup.");
             wsRef.current.close();
             wsRef.current = null;
         }
