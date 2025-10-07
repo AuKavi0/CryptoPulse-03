@@ -414,56 +414,56 @@ export function Dashboard() {
     if (!isClient) return;
 
     if (wsRef.current) {
-        console.log("Closing previous WebSocket connection.");
+        console.log("DIAGNOSTIC: Closing previous WebSocket connection.");
         wsRef.current.close();
     }
 
     const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@bookTicker`).join('/');
     const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
     
-    console.log("Attempting to connect to WebSocket:", wsUrl);
+    console.log("DIAGNOSTIC: Attempting to connect to WebSocket:", wsUrl);
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
 
     ws.onopen = () => {
-        console.log("✅ WebSocket Connected!");
+        console.log("DIAGNOSTIC: ✅ WebSocket Connected!");
     };
 
     ws.onmessage = (event) => {
         try {
             const message: BookTickerStream = JSON.parse(event.data);
+            if (!message.data || !message.data.s) {
+                console.log("DIAGNOSTIC: Received message, but it is not in the expected format:", message);
+                return;
+            }
             // This is the wrapped message from a combined stream
             // The actual data is in message.data
             processPriceData(message.data);
         } catch (error) {
-            console.error("Error parsing WebSocket message:", error);
+            console.error("DIAGNOSTIC: Error parsing WebSocket message:", error);
+            console.log("DIAGNOSTIC: Raw message data:", event.data);
         }
     };
 
     ws.onerror = (event) => {
-        console.error("❌ WebSocket Error:", event);
-        toast({
-            title: "WebSocket Error",
-            description: "Could not connect to live price feed. Please refresh the page.",
-            variant: "destructive"
-        });
+        console.error("DIAGNOSTIC: ❌ WebSocket Error:", event);
     };
     
     ws.onclose = (event) => {
-        console.log("WebSocket connection closed:", event);
-        if (wsRef.current === ws) { // Avoid cleanup if a new connection is already made
+        console.log("DIAGNOSTIC: WebSocket connection closed:", event);
+        if (wsRef.current === ws) { 
             wsRef.current = null;
         }
     };
 
     return () => {
         if (wsRef.current) {
-            console.log("Closing WebSocket connection on cleanup.");
+            console.log("DIAGNOSTIC: Closing WebSocket connection on cleanup.");
             wsRef.current.close();
             wsRef.current = null;
         }
     };
-}, [isClient, processPriceData, toast]);
+}, [isClient, processPriceData]);
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
   const handleSymbolClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('price-chart'); };
@@ -605,5 +605,3 @@ export function Dashboard() {
     </div>
   );
 }
-
-    
