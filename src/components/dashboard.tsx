@@ -329,19 +329,25 @@ export function Dashboard() {
     const sockets: WebSocket[] = [];
 
     SYMBOLS_TO_WATCH.forEach(symbol => {
-        const streamName = symbol.replace('.P', '').toLowerCase() + '@trade';
-        const ws = new WebSocket(`wss://fstream.binance.com/ws/${streamName}`);
-        
-        ws.onmessage = (event) => {
-            const trade = JSON.parse(event.data) as TradeMessage;
-            processPriceData(trade);
-        };
+        try {
+            const streamName = symbol.replace('.P', '').toLowerCase() + '@trade';
+            const ws = new WebSocket(`wss://fstream.binance.com/ws/${streamName}`);
+            
+            ws.onmessage = (event) => {
+                const trade = JSON.parse(event.data) as TradeMessage;
+                processPriceData(trade);
+            };
 
-        ws.onerror = (error) => {
-            console.error(`WebSocket error for ${symbol}:`, error);
-        };
-        
-        sockets.push(ws);
+            ws.onerror = (event) => {
+                // The event object itself is not very descriptive
+                // We log a generic error and the symbol that failed
+                console.error(`WebSocket error for ${symbol}. Connection may have failed. Event:`, event);
+            };
+            
+            sockets.push(ws);
+        } catch (error) {
+            console.error(`Failed to create WebSocket for ${symbol}:`, error);
+        }
     });
 
     return () => {
@@ -489,3 +495,5 @@ export function Dashboard() {
     </div>
   );
 }
+
+    
