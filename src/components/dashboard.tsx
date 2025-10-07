@@ -246,8 +246,7 @@ export function Dashboard() {
         wsRef.current.close();
     }
 
-    const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@bookTicker`).join('/');
-    const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
+    const wsUrl = `wss://stream.binance.com:9443/ws/btcusdt@bookTicker`;
     
     console.log("DIAGNOSTIC: Attempting to connect to WebSocket:", wsUrl);
     const ws = new WebSocket(wsUrl);
@@ -258,7 +257,6 @@ export function Dashboard() {
     };
 
     ws.onmessage = (event) => {
-        // This is purely for diagnostics. We are not processing the data yet.
         console.log("DIAGNOSTIC: Raw message received:", event.data);
     };
 
