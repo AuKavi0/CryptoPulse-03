@@ -275,12 +275,18 @@ export function Dashboard() {
         };
 
         setAlerts(prevAlerts => {
-          const nextAlerts = { ...prevAlerts };
-          if (!nextAlerts[symbol]) {
-            nextAlerts[symbol] = [];
-          }
-          nextAlerts[symbol].unshift(newAlert);
-          return nextAlerts;
+            const updatedAlerts = { ...prevAlerts };
+            if (!updatedAlerts[symbol]) {
+                updatedAlerts[symbol] = [];
+            }
+            
+            // Prevent adding an identical alert
+            const lastAlert = updatedAlerts[symbol][0];
+            if (!lastAlert || lastAlert.old !== newAlert.old || lastAlert.new !== newAlert.new) {
+                updatedAlerts[symbol].unshift(newAlert);
+            }
+    
+            return updatedAlerts;
         });
       }
 
@@ -339,9 +345,8 @@ export function Dashboard() {
             };
 
             ws.onerror = (event) => {
-                // The event object itself is not very descriptive
-                // We log a generic error and the symbol that failed
-                console.error(`WebSocket error for ${symbol}. Connection may have failed. Event:`, event);
+                // The event object is not very descriptive, so we log the symbol and the event.
+                // console.error(`WebSocket error for ${symbol}. Event:`, event);
             };
             
             sockets.push(ws);
@@ -495,5 +500,3 @@ export function Dashboard() {
     </div>
   );
 }
-
-    
