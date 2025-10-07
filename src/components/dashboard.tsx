@@ -432,7 +432,8 @@ export function Dashboard() {
     ws.onmessage = (event) => {
         try {
             const message: BookTickerStream = JSON.parse(event.data);
-            console.log("➡️ Received message:", message);
+            // This is the wrapped message from a combined stream
+            // The actual data is in message.data
             processPriceData(message.data);
         } catch (error) {
             console.error("Error parsing WebSocket message:", error);
@@ -450,7 +451,9 @@ export function Dashboard() {
     
     ws.onclose = (event) => {
         console.log("WebSocket connection closed:", event);
-        wsRef.current = null;
+        if (wsRef.current === ws) { // Avoid cleanup if a new connection is already made
+            wsRef.current = null;
+        }
     };
 
     return () => {
