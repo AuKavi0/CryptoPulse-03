@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef, startTransition } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { SYMBOLS_TO_WATCH } from "@/lib/constants";
 import { getSummary, getTradingSignal, getAllTradingSignalsAction, getSignalAnalysis, getNewsFeed } from "@/app/actions";
 
@@ -26,7 +26,6 @@ import { type GenerateTradingSignalInput, type GenerateTradingSignalOutput, type
 const MAX_HISTORY_POINTS = 720;
 const HISTORY_FETCH_BATCH_SIZE = 20;
 const ALERT_COOLDOWN_MS = 60000; // 60 seconds
-const PROCESSING_INTERVAL_MS = 500; // Process queue every 500ms
 
 export type PriceData = {
   current: number;
@@ -45,14 +44,9 @@ export type Alert = {
 
 type BinanceKlinesResponse = (string | number)[][];
 
-type BookTickerStream = {
-    stream: string;
-    data: BookTicker;
-};
-
-type BookTicker = {
-    s: string; // symbol
-    b: string; // best bid price
+type TradeMessage = {
+    s: string; // Symbol
+    p: string; // Price
 };
 
 // Types for Trading Signals
@@ -231,58 +225,71 @@ export function Dashboard() {
   // State for News Feed
   const [newsFeed, setNewsFeed] = useState<NewsFeedState>({ loading: false, articles: [] });
 
-  const wsRef = useRef<WebSocket | null>(null);
+  const lastAlertTimestampsRef = useRef<Record<string, number>>({});
+  const thresholdRef = useRef(threshold);
 
-
+  useEffect(() => {
+    thresholdRef.current = threshold;
+  }, [threshold]);
+  
   useEffect(() => { setIsClient(true); }, []);
   
   const allAlerts = useMemo(() => Object.values(alerts).flat(), [alerts]);
 
-  // Pure diagnostic WebSocket connection
-  useEffect(() => {
-    if (!isClient) return;
+ const processPriceData = useCallback((trade: TradeMessage) => {
+    const now = Date.now();
+    const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const symbol = trade.s + '.P';
+    const newPrice = parseFloat(trade.p);
 
-    if (wsRef.current) {
-        wsRef.current.close();
-    }
+    setPrices(prevPrices => {
+      const oldPriceData = prevPrices[symbol];
+      const oldPrice = oldPriceData ? oldPriceData.current : newPrice;
+      const change = oldPrice !== 0 ? ((newPrice - oldPrice) / oldPrice) * 100 : 0;
+      
+      const nextPrices = {
+        ...prevPrices,
+        [symbol]: { current: newPrice, change, previous: oldPrice }
+      };
 
-    const wsUrl = `wss://stream.binance.com:9443/ws/btcusdt@bookTicker`;
-    
-    console.log("DIAGNOSTIC: Attempting to connect to WebSocket:", wsUrl);
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-        console.log("DIAGNOSTIC: ✅ WebSocket Connection Opened!");
-    };
-
-    ws.onmessage = (event) => {
-        console.log("DIAGNOSTIC: Raw message received:", event.data);
-    };
-
-    ws.onerror = (event) => {
-        console.error("DIAGNOSTIC: ❌ WebSocket Error:", event);
-    };
-    
-    ws.onclose = (event) => {
-        console.log("DIAGNOSTIC: WebSocket connection closed:", event.code, event.reason);
-        if (wsRef.current === ws) { 
-            wsRef.current = null;
+      setPriceHistory(prevHistory => {
+        const nextHistory = { ...prevHistory };
+        if (!nextHistory[symbol]) nextHistory[symbol] = [];
+        nextHistory[symbol].push({ time: currentTime, price: newPrice });
+        if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
+          nextHistory[symbol].shift();
         }
-    };
+        return nextHistory;
+      });
 
-    return () => {
-        if (wsRef.current) {
-            console.log("DIAGNOSTIC: Closing WebSocket connection on cleanup.");
-            wsRef.current.close();
-            wsRef.current = null;
-        }
-    };
-  }, [isClient]);
+      const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
+      if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+        lastAlertTimestampsRef.current[symbol] = now;
+        const newAlert: Alert = {
+          id: `${symbol}_${now}_${Math.random()}`,
+          symbol,
+          percent: change,
+          old: oldPrice,
+          new: newPrice,
+          time: currentTime,
+        };
+
+        setAlerts(prevAlerts => {
+          const nextAlerts = { ...prevAlerts };
+          if (!nextAlerts[symbol]) {
+            nextAlerts[symbol] = [];
+          }
+          nextAlerts[symbol].unshift(newAlert);
+          return nextAlerts;
+        });
+      }
+
+      return nextPrices;
+    });
+  }, []);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
-    const initialPrices: Record<string, PriceData> = {};
     for (let i = 0; i < SYMBOLS_TO_WATCH.length; i += HISTORY_FETCH_BATCH_SIZE) {
         const batch = SYMBOLS_TO_WATCH.slice(i, i + HISTORY_FETCH_BATCH_SIZE);
         const results = await Promise.all(batch.map(async (symbol) => {
@@ -291,20 +298,11 @@ export function Dashboard() {
                 const response = await fetch(`/api/binance/fapi/v1/klines?symbol=${apiSymbol}&interval=1m&limit=60`);
                 if (!response.ok) return null;
                 const data: BinanceKlinesResponse = await response.json();
-                const historyData = data.map(d => ({ time: new Date(d[0] as number).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }), price: Number(d[4]) }));
-                const currentPrice = historyData.length > 0 ? historyData[historyData.length - 1].price : 0;
-                return { symbol, historyData, currentPrice };
+                return { symbol, data: data.map(d => ({ time: new Date(d[0] as number).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }), price: Number(d[4]) })) };
             } catch (error) { return null; }
         }));
-        results.forEach(result => { 
-            if (result) {
-                initialHistory[result.symbol] = result.historyData;
-                const priceData = { current: result.currentPrice, change: 0, previous: result.currentPrice };
-                initialPrices[result.symbol] = priceData;
-            }
-        });
+        results.forEach(result => { if (result) initialHistory[result.symbol] = result.data; });
         setPriceHistory(prev => ({...prev, ...initialHistory}));
-        setPrices(prev => ({...prev, ...initialPrices}));
     }
   }, []);
 
@@ -324,6 +322,32 @@ export function Dashboard() {
   
   useEffect(() => { if (isClient) localStorage.setItem('cryptoPulseAlerts', JSON.stringify(alerts)); }, [alerts, isClient]);
   useEffect(() => { if (isClient) localStorage.setItem('cryptoPulseFavorites', JSON.stringify(favorites)); }, [favorites, isClient]);
+
+  useEffect(() => {
+    if (!isClient) return;
+
+    const sockets: WebSocket[] = [];
+
+    SYMBOLS_TO_WATCH.forEach(symbol => {
+        const streamName = symbol.replace('.P', '').toLowerCase() + '@trade';
+        const ws = new WebSocket(`wss://fstream.binance.com/ws/${streamName}`);
+        
+        ws.onmessage = (event) => {
+            const trade = JSON.parse(event.data) as TradeMessage;
+            processPriceData(trade);
+        };
+
+        ws.onerror = (error) => {
+            console.error(`WebSocket error for ${symbol}:`, error);
+        };
+        
+        sockets.push(ws);
+    });
+
+    return () => {
+        sockets.forEach(ws => ws.close());
+    };
+}, [isClient, processPriceData]);
 
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
