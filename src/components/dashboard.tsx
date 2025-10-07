@@ -252,7 +252,7 @@ export function Dashboard() {
         // Ensure oldPrice is also a valid number before calculating change
         const oldPrice = oldPriceData?.current && oldPriceData.current > 0 ? oldPriceData.current : newPrice;
         
-        // Only proceed if oldPrice is valid
+        // Only proceed if oldPrice is valid and non-zero
         if (oldPrice <= 0) {
             return {
                 ...prevPrices,
