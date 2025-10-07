@@ -263,11 +263,11 @@ export function Dashboard() {
       if (dataQueueRef.current.length === 0) return;
 
       const itemsToProcess = dataQueueRef.current.splice(0, dataQueueRef.current.length);
+      const newAlerts: Alert[] = [];
       
       startTransition(() => {
         setPrices(prevPrices => {
             const updatedPrices = { ...prevPrices };
-            const newAlerts: Alert[] = [];
             const updatedHistory: Record<string, {time: string, price: number}[]> = {};
   
             itemsToProcess.forEach(item => {
@@ -328,14 +328,6 @@ export function Dashboard() {
             }
             
             if (newAlerts.length > 0) {
-              newAlerts.forEach(alert => {
-                  toast({
-                      title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
-                      description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-                      onClick: () => handleToastClick(alert.symbol)
-                  });
-              });
-  
               setAlerts(prevAlerts => {
                 const nextAlertsState = { ...prevAlerts };
                 newAlerts.forEach(alert => {
@@ -354,6 +346,16 @@ export function Dashboard() {
             return updatedPrices;
         });
       });
+      
+      if (newAlerts.length > 0) {
+        newAlerts.forEach(alert => {
+          toast({
+            title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
+            description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+            onClick: () => handleToastClick(alert.symbol)
+          });
+        });
+      }
 
     }, PROCESSING_INTERVAL_MS);
 
@@ -440,6 +442,7 @@ export function Dashboard() {
     return () => {
         if (wsRef.current) {
             wsRef.current.close();
+            wsRef.current = null;
         }
     };
 }, [isClient, processPriceData, toast]);
