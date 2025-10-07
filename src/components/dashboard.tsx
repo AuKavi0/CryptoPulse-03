@@ -254,115 +254,51 @@ export function Dashboard() {
   }, []);
 
   const processPriceData = useCallback((data: BookTicker) => {
-      dataQueueRef.current.push(data);
+      // This function is now a no-op for diagnostics
   }, []); 
 
-  // Centralized state update and alert processing loop
+  // Diagnostic-only WebSocket connection
   useEffect(() => {
     if (!isClient) return;
 
-    const intervalId = setInterval(() => {
-      if (dataQueueRef.current.length === 0) return;
+    if (wsRef.current) {
+        wsRef.current.close();
+    }
 
-      const itemsToProcess = dataQueueRef.current.splice(0, dataQueueRef.current.length);
-      const newAlerts: Alert[] = [];
-      
-      startTransition(() => {
-        setPrices(prevPrices => {
-            const updatedPrices = { ...prevPrices };
-            const updatedHistory: Record<string, {time: string, price: number}[]> = {};
+    const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@bookTicker`).join('/');
+    const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
+    
+    console.log("DIAGNOSTIC: Attempting to connect to WebSocket:", wsUrl);
+    const ws = new WebSocket(wsUrl);
+    wsRef.current = ws;
 
-            itemsToProcess.forEach(item => {
-                const symbol = item.s + '.P';
-                if (!SYMBOLS_TO_WATCH.includes(symbol)) return;
+    ws.onopen = () => {
+        console.log("DIAGNOSTIC: ✅ WebSocket Connection Opened!");
+    };
 
-                const newPrice = parseFloat(item.b);
-                const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                
-                const oldPriceForCalc = updatedPrices[symbol]?.current ?? previousPricesRef.current[symbol];
-                
-                const change = oldPriceForCalc ? ((newPrice - oldPriceForCalc) / oldPriceForCalc) * 100 : 0;
-                
-                updatedPrices[symbol] = {
-                    current: newPrice,
-                    change: change,
-                    previous: oldPriceForCalc ?? newPrice,
-                };
+    ws.onmessage = (event) => {
+        console.log("DIAGNOSTIC: Received message:", event.data);
+    };
 
-                // Batch history updates
-                if (!updatedHistory[symbol]) updatedHistory[symbol] = priceHistory[symbol] ? [...priceHistory[symbol]] : [];
-                updatedHistory[symbol].push({ time: currentTime, price: newPrice });
-                if (updatedHistory[symbol].length > MAX_HISTORY_POINTS) {
-                    updatedHistory[symbol].shift();
-                }
+    ws.onerror = (event) => {
+        console.error("DIAGNOSTIC: ❌ WebSocket Error:", event);
+    };
+    
+    ws.onclose = (event) => {
+        console.log("DIAGNOSTIC: WebSocket connection closed:", event.code, event.reason);
+        if (wsRef.current === ws) { 
+            wsRef.current = null;
+        }
+    };
 
-                // Alert logic
-                const oldPriceForAlert = previousPricesRef.current[symbol];
-                if (oldPriceForAlert && oldPriceForAlert !== newPrice) {
-                    const changePercent = ((newPrice - oldPriceForAlert) / oldPriceForAlert) * 100;
-                    const now = Date.now();
-                    const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
-
-                    if (Math.abs(changePercent) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
-                        lastAlertTimestampsRef.current[symbol] = now;
-                        const newAlert = {
-                            id: `${symbol}_${now}_${Math.random()}`,
-                            symbol,
-                            percent: changePercent,
-                            old: oldPriceForAlert,
-                            new: newPrice,
-                            time: currentTime,
-                        };
-                        newAlerts.push(newAlert);
-                    }
-                }
-                previousPricesRef.current[symbol] = newPrice;
-            });
-
-            if(Object.keys(updatedHistory).length > 0) {
-                setPriceHistory(prevHistory => {
-                    const newHistory = {...prevHistory};
-                    for(const symbol in updatedHistory) {
-                        newHistory[symbol] = updatedHistory[symbol];
-                    }
-                    return newHistory;
-                });
-            }
-            
-            if (newAlerts.length > 0) {
-                setAlerts(prevAlerts => {
-                    const nextAlertsState = { ...prevAlerts };
-                    newAlerts.forEach(alert => {
-                        if (!nextAlertsState[alert.symbol]) {
-                            nextAlertsState[alert.symbol] = [];
-                        }
-                        const lastAlert = nextAlertsState[alert.symbol][0];
-                        if (!lastAlert || lastAlert.old !== alert.old || lastAlert.new !== alert.new) {
-                            nextAlertsState[alert.symbol].unshift(alert);
-                        }
-                    });
-                    return nextAlertsState;
-                });
-            }
-            return updatedPrices;
-        });
-      });
-      
-      if (newAlerts.length > 0) {
-        newAlerts.forEach(alert => {
-          toast({
-            title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
-            description: `Change of ${alert.percent.toFixed(2)}% detected.`,
-            onClick: () => handleToastClick(alert.symbol)
-          });
-        });
-      }
-
-    }, PROCESSING_INTERVAL_MS);
-
-    return () => clearInterval(intervalId);
-
-  }, [isClient, priceHistory, toast, handleToastClick]);
+    return () => {
+        if (wsRef.current) {
+            console.log("DIAGNOSTIC: Closing WebSocket connection on cleanup.");
+            wsRef.current.close();
+            wsRef.current = null;
+        }
+    };
+  }, [isClient]);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -410,60 +346,6 @@ export function Dashboard() {
   useEffect(() => { if (isClient) localStorage.setItem('cryptoPulseAlerts', JSON.stringify(alerts)); }, [alerts, isClient]);
   useEffect(() => { if (isClient) localStorage.setItem('cryptoPulseFavorites', JSON.stringify(favorites)); }, [favorites, isClient]);
 
-  useEffect(() => {
-    if (!isClient) return;
-
-    if (wsRef.current) {
-        console.log("DIAGNOSTIC: Closing previous WebSocket connection.");
-        wsRef.current.close();
-    }
-
-    const streams = SYMBOLS_TO_WATCH.map(s => `${s.replace('.P', '').toLowerCase()}@bookTicker`).join('/');
-    const wsUrl = `wss://fstream.binance.com/stream?streams=${streams}`;
-    
-    console.log("DIAGNOSTIC: Attempting to connect to WebSocket:", wsUrl);
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-        console.log("DIAGNOSTIC: ✅ WebSocket Connected!");
-    };
-
-    ws.onmessage = (event) => {
-        try {
-            const message: BookTickerStream = JSON.parse(event.data);
-            if (!message.data || !message.data.s) {
-                console.log("DIAGNOSTIC: Received message, but it is not in the expected format:", message);
-                return;
-            }
-            // This is the wrapped message from a combined stream
-            // The actual data is in message.data
-            processPriceData(message.data);
-        } catch (error) {
-            console.error("DIAGNOSTIC: Error parsing WebSocket message:", error);
-            console.log("DIAGNOSTIC: Raw message data:", event.data);
-        }
-    };
-
-    ws.onerror = (event) => {
-        console.error("DIAGNOSTIC: ❌ WebSocket Error:", event);
-    };
-    
-    ws.onclose = (event) => {
-        console.log("DIAGNOSTIC: WebSocket connection closed:", event);
-        if (wsRef.current === ws) { 
-            wsRef.current = null;
-        }
-    };
-
-    return () => {
-        if (wsRef.current) {
-            console.log("DIAGNOSTIC: Closing WebSocket connection on cleanup.");
-            wsRef.current.close();
-            wsRef.current = null;
-        }
-    };
-}, [isClient, processPriceData]);
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
   const handleSymbolClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('price-chart'); };
@@ -518,7 +400,6 @@ export function Dashboard() {
     if (!isOpen) {
         setAnalysisState({ signal: null, analysisText: null, loading: false, isOpen: false });
     } else {
-        // This case is handled by handleAnalyzeSignal, but we can ensure isOpen is true
         setAnalysisState(prev => ({ ...prev, isOpen: true }));
     }
   };
