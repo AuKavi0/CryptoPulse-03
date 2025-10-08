@@ -18,7 +18,7 @@ import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '@/comp
 import { Skeleton } from '../ui/skeleton';
 import { Combobox } from '../ui/combobox';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
-import { LivePriceList } from './live-price-list';
+import { PriceItem } from './live-price-list';
 
 type Strategy = NonNullable<GenerateTradingSignalInput['strategy']>;
 type Timeframe = NonNullable<GenerateTradingSignalInput['timeframe']>;
@@ -180,15 +180,14 @@ export function TradingSignalsSheet({
                                         </CardContent>
                                         <CardFooter><Button variant="secondary" size="sm" onClick={() => handleAnalyzeSignal(signal)}><Sparkles className="mr-2 h-4 w-4" />Analyze Signal</Button></CardFooter>
                                     </Card>
-                                     <LivePriceList
-                                        prices={prices}
-                                        symbolSearch=""
-                                        setSymbolSearch={() => {}}
+                                     <PriceItem
+                                        key={signal.asset}
+                                        symbol={signal.asset}
+                                        priceData={prices[signal.asset]}
+                                        isFavorite={favorites.includes(signal.asset)}
                                         onSymbolClick={onSymbolClick}
-                                        favorites={favorites}
                                         onToggleFavorite={onToggleFavorite}
-                                        filterFavorites={true}
-                                        singleSymbol={signal.asset}
+                                        animationDelay={`${index * 20}ms`}
                                     />
                                 </div>
                             ))}

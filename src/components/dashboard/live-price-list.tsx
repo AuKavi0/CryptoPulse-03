@@ -33,7 +33,7 @@ const formatPrice = (price: number) => {
     return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
-const PriceItem = React.memo(function PriceItem({
+export const PriceItem = React.memo(function PriceItem({
     symbol,
     priceData,
     isFavorite,
@@ -166,5 +166,3 @@ export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolC
         </Card>
     );
 }
-
-    
