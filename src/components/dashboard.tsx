@@ -227,7 +227,6 @@ export function Dashboard() {
 
   const lastAlertTimestampsRef = useRef<Record<string, number>>({});
   const thresholdRef = useRef(threshold);
-  const alertCountRef = useRef(0);
 
   useEffect(() => {
     thresholdRef.current = threshold;
@@ -237,17 +236,24 @@ export function Dashboard() {
   
   const allAlerts = useMemo(() => Object.values(alerts).flat(), [alerts]);
 
-  const handleToastClick = useCallback((symbol: string) => {
+  const alertCountRef = useRef(0);
+
+  const handleToastClick = (symbol: string) => {
     setSelectedChartSymbol(symbol);
     setActiveView('alerts');
-  }, []);
+  };
 
   useEffect(() => {
-    if (!isClient || allAlerts.length <= alertCountRef.current) return;
+    if (!isClient) return;
 
-    const newAlerts = allAlerts.slice(0, allAlerts.length - alertCountRef.current);
+    const currentTotalAlerts = allAlerts.length;
+    if (currentTotalAlerts <= alertCountRef.current) return;
+
+    // Get only the new alerts that haven't had toasts shown for them yet
+    const newAlerts = allAlerts.slice(0, currentTotalAlerts - alertCountRef.current);
     
-    newAlerts.forEach(alert => {
+    // We reverse so the oldest new alert shows first
+    newAlerts.reverse().forEach(alert => {
         toast({
             title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
             description: `Change of ${alert.percent.toFixed(2)}% detected.`,
@@ -255,37 +261,40 @@ export function Dashboard() {
         });
     });
     
-    alertCountRef.current = allAlerts.length;
-  }, [allAlerts, isClient, toast, handleToastClick]);
+    // Update the ref to the new total count
+    alertCountRef.current = currentTotalAlerts;
+  }, [allAlerts, isClient, toast]); // handleToastClick is not needed here as it is stable
 
-
-  function processPriceData(trade: TradeMessage) {
+  const processPriceData = useCallback((trade: TradeMessage) => {
     const newPrice = parseFloat(trade.p);
     if (isNaN(newPrice) || newPrice <= 0) return;
 
     const symbol = trade.s + '.P';
     const now = Date.now();
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-    let significantChange: Alert | null = null;
+    
+    let shouldAlert = false;
+    let newAlert: Alert | null = null;
 
     setPrices(prevPrices => {
         const oldPriceData = prevPrices[symbol];
+        const oldPrice = oldPriceData?.current;
 
-        if (!oldPriceData || oldPriceData.current <= 0) {
+        if (!oldPrice || oldPrice <= 0) {
+            // First price update for this symbol
             return {
                 ...prevPrices,
                 [symbol]: { current: newPrice, change: 0, previous: newPrice }
             };
         }
-        
-        const oldPrice = oldPriceData.current;
+
         const change = ((newPrice - oldPrice) / oldPrice) * 100;
         
         const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
         if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+            shouldAlert = true;
             lastAlertTimestampsRef.current[symbol] = now;
-            significantChange = {
+            newAlert = {
                 id: `${symbol}_${now}_${Math.random()}`,
                 symbol,
                 percent: change,
@@ -301,16 +310,18 @@ export function Dashboard() {
         };
     });
 
-    if (significantChange) {
-        setAlerts(prevAlerts => {
-            const symbolAlerts = prevAlerts[symbol] || [];
-            const lastAlert = symbolAlerts[0];
-            if (!lastAlert || lastAlert.old !== significantChange!.old || lastAlert.new !== significantChange!.new) {
-                const updatedSymbolAlerts = [significantChange!, ...symbolAlerts];
-                return { ...prevAlerts, [symbol]: updatedSymbolAlerts };
-            }
-            return prevAlerts;
-        });
+    if (shouldAlert && newAlert) {
+      const alertToAdd = newAlert;
+      setAlerts(prevAlerts => {
+          const symbolAlerts = prevAlerts[alertToAdd.symbol] || [];
+          const lastAlert = symbolAlerts[0];
+          // Check for genuine duplicates
+          if (lastAlert && lastAlert.old === alertToAdd.old && lastAlert.new === alertToAdd.new) {
+              return prevAlerts;
+          }
+          const updatedSymbolAlerts = [alertToAdd, ...symbolAlerts];
+          return { ...prevAlerts, [alertToAdd.symbol]: updatedSymbolAlerts };
+      });
     }
 
     setPriceHistory(prevHistory => {
@@ -321,7 +332,7 @@ export function Dashboard() {
         }
         return { ...prevHistory, [symbol]: symbolHistory };
     });
-  }
+  }, []);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -387,7 +398,7 @@ export function Dashboard() {
     return () => {
         sockets.forEach(ws => ws.close());
     };
-}, [isClient]);
+}, [isClient, processPriceData]);
 
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
