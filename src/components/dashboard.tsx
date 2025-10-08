@@ -259,20 +259,19 @@ export function Dashboard() {
   }, [allAlerts, isClient, toast, handleToastClick]);
 
 
- function processPriceData(trade: TradeMessage) {
+  function processPriceData(trade: TradeMessage) {
     const newPrice = parseFloat(trade.p);
-    // Ignore invalid or zero price updates
-    if (isNaN(newPrice) || newPrice <= 0) {
-        return;
-    }
+    if (isNaN(newPrice) || newPrice <= 0) return;
 
+    const symbol = trade.s + '.P';
     const now = Date.now();
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const symbol = trade.s + '.P';
+
+    let significantChange: Alert | null = null;
 
     setPrices(prevPrices => {
         const oldPriceData = prevPrices[symbol];
-        // On first load, oldPriceData will be undefined. We need a valid previous price to calculate change.
+
         if (!oldPriceData || oldPriceData.current <= 0) {
             return {
                 ...prevPrices,
@@ -283,15 +282,10 @@ export function Dashboard() {
         const oldPrice = oldPriceData.current;
         const change = ((newPrice - oldPrice) / oldPrice) * 100;
         
-        const nextPrices = {
-            ...prevPrices,
-            [symbol]: { current: newPrice, change, previous: oldPrice }
-        };
-
         const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
         if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
             lastAlertTimestampsRef.current[symbol] = now;
-            const newAlert: Alert = {
+            significantChange = {
                 id: `${symbol}_${now}_${Math.random()}`,
                 symbol,
                 percent: change,
@@ -299,34 +293,35 @@ export function Dashboard() {
                 new: newPrice,
                 time: currentTime,
             };
-
-            setAlerts(prevAlerts => {
-                const symbolAlerts = prevAlerts[symbol] || [];
-                const lastAlert = symbolAlerts[0];
-                // Only add if there is no last alert, OR if the new alert is different.
-                if (!lastAlert || lastAlert.old !== newAlert.old || lastAlert.new !== newAlert.new) {
-                    const updatedSymbolAlerts = [newAlert, ...symbolAlerts];
-                    return { ...prevAlerts, [symbol]: updatedSymbolAlerts };
-                }
-                return prevAlerts;
-            });
         }
 
-        return nextPrices;
+        return {
+            ...prevPrices,
+            [symbol]: { current: newPrice, change, previous: oldPrice }
+        };
     });
+
+    if (significantChange) {
+        setAlerts(prevAlerts => {
+            const symbolAlerts = prevAlerts[symbol] || [];
+            const lastAlert = symbolAlerts[0];
+            if (!lastAlert || lastAlert.old !== significantChange!.old || lastAlert.new !== significantChange!.new) {
+                const updatedSymbolAlerts = [significantChange!, ...symbolAlerts];
+                return { ...prevAlerts, [symbol]: updatedSymbolAlerts };
+            }
+            return prevAlerts;
+        });
+    }
 
     setPriceHistory(prevHistory => {
         const symbolHistory = prevHistory[symbol] ? [...prevHistory[symbol]] : [];
-        // Only add valid prices to history
-        if (newPrice > 0) {
-            symbolHistory.push({ time: currentTime, price: newPrice });
-            if (symbolHistory.length > MAX_HISTORY_POINTS) {
-                symbolHistory.shift();
-            }
+        symbolHistory.push({ time: currentTime, price: newPrice });
+        if (symbolHistory.length > MAX_HISTORY_POINTS) {
+            symbolHistory.shift();
         }
         return { ...prevHistory, [symbol]: symbolHistory };
     });
-}
+  }
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -379,8 +374,8 @@ export function Dashboard() {
                 processPriceData(trade);
             };
 
-            ws.onerror = (error) => {
-                // console.error(`WebSocket error for ${symbol}:`, error);
+            ws.onerror = (errorEvent) => {
+                console.log(`WebSocket error for ${symbol}:`, JSON.stringify(errorEvent, ["message", "name", "type", "code"]));
             };
             
             sockets.push(ws);
