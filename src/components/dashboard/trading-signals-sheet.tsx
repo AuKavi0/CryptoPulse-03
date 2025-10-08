@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useMemo } from 'react';
@@ -12,11 +13,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Search, TrendingUp, Target, ShieldX, Sparkles, ArrowDown, ArrowUp } from 'lucide-react';
 import { type GenerateTradingSignalInput, type GenerateTradingSignalOutput } from '@/app/lib/schemas';
 import { cn } from '@/lib/utils';
-import { formatPriceFixed, type SignalState, type AnalysisState, type SignalWithAnalysis } from '../dashboard';
+import { formatPriceFixed, type SignalState, type AnalysisState, type SignalWithAnalysis, type PriceData } from '../dashboard';
 import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Skeleton } from '../ui/skeleton';
 import { Combobox } from '../ui/combobox';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
+import { LivePriceList } from './live-price-list';
 
 type Strategy = NonNullable<GenerateTradingSignalInput['strategy']>;
 type Timeframe = NonNullable<GenerateTradingSignalInput['timeframe']>;
@@ -34,6 +36,10 @@ interface TradingSignalsSheetProps {
     handleAnalyzeSignal: (signal: SignalWithAnalysis) => void;
     setAnalysisState: (state: AnalysisState) => void;
     handleAnalysisDialogChange: (isOpen: boolean) => void;
+    prices: Record<string, PriceData>;
+    favorites: string[];
+    onToggleFavorite: (symbol: string) => void;
+    onSymbolClick: (symbol: string) => void;
 }
 
 const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
@@ -76,7 +82,11 @@ export function TradingSignalsSheet({
     handleScan,
     handleAnalyzeSignal,
     setAnalysisState,
-    handleAnalysisDialogChange
+    handleAnalysisDialogChange,
+    prices,
+    favorites,
+    onToggleFavorite,
+    onSymbolClick
 }: TradingSignalsSheetProps) {
     const symbolComboboxItems = useMemo(() => SYMBOLS_TO_WATCH.map(symbol => ({ value: symbol, label: symbol.replace('.P', '') })), []);
     
@@ -144,31 +154,43 @@ export function TradingSignalsSheet({
                     ) : signalState.error ? (
                         <div className="text-center text-destructive py-10 border border-destructive/50 rounded-md"><p>Error: {signalState.error}</p></div>
                     ) : signalState.data && signalState.data.length > 0 && signalState.data[0].signalType !== 'NO_SIGNAL' ? (
-                        <div className="space-y-4">
+                        <div className="space-y-6">
                             {signalState.data.map((signal, index) => (
-                                <Card key={`${signal.asset}-${index}`} className={cn("w-full", signal.signalType === "LONG" && "bg-green-900/20 border-green-500", signal.signalType === "SHORT" && "bg-red-900/20 border-red-500")}>
-                                    <CardHeader>
-                                        <CardTitle className="flex items-center justify-between">
-                                            <div className="flex flex-col gap-1">
-                                                <span>{signal.asset.replace('.P', '')} ({signal.timeframe})</span>
-                                                <span className="text-xs font-normal text-muted-foreground">
-                                                    Generated: {formatSignalTime(signal.timestamp)}
-                                                </span>
-                                            </div>
-                                            <Badge variant={signal.signalType === "LONG" ? "default" : "destructive"} className={cn(signal.signalType === "LONG" && "bg-green-500 text-white", signal.signalType === "SHORT" && "bg-red-500 text-white")}>
-                                                {signal.signalType === "LONG" ? <ArrowUp className="mr-1 h-4 w-4"/> : <ArrowDown className="mr-1 h-4 w-4"/>}
-                                                {signal.signalType.replace('_', ' ')}
-                                            </Badge>
-                                        </CardTitle>
-                                        <CardDescription className={cn("text-sm", signal.signalType === "LONG" && "text-green-400", signal.signalType === "SHORT" && "text-red-400", signal.signalType !== "NO_SIGNAL" && "text-foreground/80")}>{signal.reason}</CardDescription>
-                                    </CardHeader>
-                                    <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50"><Label className="text-muted-foreground">Entry Price</Label><p className="font-bold text-lg">${formatPriceFixed(signal.entry)}</p></div>
-                                        <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50"><Label className="text-muted-foreground flex items-center"><ShieldX className="mr-2 h-4 w-4 text-red-500" />Stop Loss</Label><p className="font-bold text-lg">${formatPriceFixed(signal.sl)}</p></div>
-                                        <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50 md:col-span-2"><Label className="text-muted-foreground flex items-center"><Target className="mr-2 h-4 w-4 text-green-500" />Take Profit Targets</Label><div className="flex gap-4"><p><span className="text-xs text-muted-foreground">TP1:</span> ${formatPriceFixed(signal.tp1)}</p><p><span className="text-xs text-muted-foreground">TP2:</span> ${formatPriceFixed(signal.tp2)}</p></div></div>
-                                    </CardContent>
-                                    <CardFooter><Button variant="secondary" size="sm" onClick={() => handleAnalyzeSignal(signal)}><Sparkles className="mr-2 h-4 w-4" />Analyze Signal</Button></CardFooter>
-                                </Card>
+                                <div key={`${signal.asset}-${index}`} className="grid grid-cols-1 md:grid-cols-[1fr_240px] gap-4 items-start">
+                                    <Card className={cn("w-full", signal.signalType === "LONG" && "bg-green-900/20 border-green-500", signal.signalType === "SHORT" && "bg-red-900/20 border-red-500")}>
+                                        <CardHeader>
+                                            <CardTitle className="flex items-center justify-between">
+                                                <div className="flex flex-col gap-1">
+                                                    <span>{signal.asset.replace('.P', '')} ({signal.timeframe})</span>
+                                                    <span className="text-xs font-normal text-muted-foreground">
+                                                        Generated: {formatSignalTime(signal.timestamp)}
+                                                    </span>
+                                                </div>
+                                                <Badge variant={signal.signalType === "LONG" ? "default" : "destructive"} className={cn(signal.signalType === "LONG" && "bg-green-500 text-white", signal.signalType === "SHORT" && "bg-red-500 text-white")}>
+                                                    {signal.signalType === "LONG" ? <ArrowUp className="mr-1 h-4 w-4"/> : <ArrowDown className="mr-1 h-4 w-4"/>}
+                                                    {signal.signalType.replace('_', ' ')}
+                                                </Badge>
+                                            </CardTitle>
+                                            <CardDescription className={cn("text-sm", signal.signalType === "LONG" && "text-green-400", signal.signalType === "SHORT" && "text-red-400", signal.signalType !== "NO_SIGNAL" && "text-foreground/80")}>{signal.reason}</CardDescription>
+                                        </CardHeader>
+                                        <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50"><Label className="text-muted-foreground">Entry Price</Label><p className="font-bold text-lg">${formatPriceFixed(signal.entry)}</p></div>
+                                            <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50"><Label className="text-muted-foreground flex items-center"><ShieldX className="mr-2 h-4 w-4 text-red-500" />Stop Loss</Label><p className="font-bold text-lg">${formatPriceFixed(signal.sl)}</p></div>
+                                            <div className="flex flex-col gap-1.5 p-4 rounded-md bg-background/50 md:col-span-2"><Label className="text-muted-foreground flex items-center"><Target className="mr-2 h-4 w-4 text-green-500" />Take Profit Targets</Label><div className="flex gap-4"><p><span className="text-xs text-muted-foreground">TP1:</span> ${formatPriceFixed(signal.tp1)}</p><p><span className="text-xs text-muted-foreground">TP2:</span> ${formatPriceFixed(signal.tp2)}</p></div></div>
+                                        </CardContent>
+                                        <CardFooter><Button variant="secondary" size="sm" onClick={() => handleAnalyzeSignal(signal)}><Sparkles className="mr-2 h-4 w-4" />Analyze Signal</Button></CardFooter>
+                                    </Card>
+                                     <LivePriceList
+                                        prices={prices}
+                                        symbolSearch=""
+                                        setSymbolSearch={() => {}}
+                                        onSymbolClick={onSymbolClick}
+                                        favorites={favorites}
+                                        onToggleFavorite={onToggleFavorite}
+                                        filterFavorites={true}
+                                        singleSymbol={signal.asset}
+                                    />
+                                </div>
                             ))}
                         </div>
                     ) : (

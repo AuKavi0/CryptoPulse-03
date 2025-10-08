@@ -255,7 +255,7 @@ export function Dashboard() {
   useEffect(() => {
     if (!isClient || allAlerts.length <= alertCountRef.current) return;
 
-    const newAlerts = allAlerts.slice(0, allAlerts.length - alertCountRef.current);
+    const newAlerts = allAlerts.slice(allAlerts.length - alertCountRef.current);
     
     newAlerts.reverse().forEach(alert => {
         toast({
@@ -266,7 +266,7 @@ export function Dashboard() {
     });
     
     alertCountRef.current = allAlerts.length;
-  }, [allAlerts, isClient, toast]);
+  }, [allAlerts, isClient]);
 
   const processPriceData = (trade: TradeMessage) => {
     const newPrice = parseFloat(trade.p);
@@ -553,7 +553,11 @@ export function Dashboard() {
         handleScan,
         handleAnalyzeSignal,
         setAnalysisState,
-        handleAnalysisDialogChange
+        handleAnalysisDialogChange,
+        prices,
+        favorites,
+        onToggleFavorite: handleToggleFavorite,
+        onSymbolClick: handleSymbolClick,
     },
     newsFeedProps: {
         newsFeed,
