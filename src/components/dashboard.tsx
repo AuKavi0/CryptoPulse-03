@@ -147,16 +147,20 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                         )}
                     </CardContent>
                 </Card>
-                <Card>
+                 <Card className="h-full flex flex-col">
                     <CardHeader>
                         <CardTitle>Favorite Assets</CardTitle>
                         <CardDescription>Your pinned assets for quick access.</CardDescription>
                     </CardHeader>
-                    <CardContent>
+                    <CardContent className="flex-1 min-h-0">
                         {favoritePrices.length > 0 ? (
-                            <LivePriceList prices={prices} symbolSearch="" setSymbolSearch={() => {}} onSymbolClick={onSymbolClick} favorites={favorites} onToggleFavorite={onToggleFavorite} filterFavorites={true} />
+                            <ScrollArea className="h-full">
+                                <LivePriceList prices={prices} symbolSearch="" setSymbolSearch={() => {}} onSymbolClick={onSymbolClick} favorites={favorites} onToggleFavorite={onToggleFavorite} filterFavorites={true} />
+                            </ScrollArea>
                         ) : (
-                            <div className="text-center text-muted-foreground py-10 border rounded-md"><p>Star assets from the "Live Prices" list to see them here.</p></div>
+                            <div className="text-center text-muted-foreground py-10 border rounded-md h-full flex items-center justify-center">
+                                <p>Star assets from the "Live Prices" list to see them here.</p>
+                            </div>
                         )}
                     </CardContent>
                 </Card>
@@ -260,7 +264,7 @@ export function Dashboard() {
     });
     
     alertCountRef.current = allAlerts.length;
-  }, [allAlerts, isClient]);
+  }, [allAlerts, isClient, toast]);
 
   const processPriceData = (trade: TradeMessage) => {
     const newPrice = parseFloat(trade.p);
