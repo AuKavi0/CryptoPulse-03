@@ -125,9 +125,9 @@ function MainContent({ activeView, ...props }: any) {
 
 function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSymbolClick, favorites, onToggleFavorite, structuredSummaryData, symbolSearch, setSymbolSearch, handleAlertClick }) {
     return (
-        <div className="space-y-6">
-            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                <Card className="lg:col-span-2">
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
+            <div className="space-y-6">
+                <Card>
                     <CardHeader>
                         <CardTitle>AI Volatility Summary</CardTitle>
                         <CardDescription>A GenAI-powered summary of market action based on all triggered alerts.</CardDescription>
@@ -147,7 +147,51 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                         )}
                     </CardContent>
                 </Card>
-                 <Card className="h-full flex flex-col">
+                 <Card>
+                    <CardHeader>
+                        <CardTitle>Alerts Summary</CardTitle>
+                        <CardDescription>Most frequent alerts. Click symbol to see its alert history chart.</CardDescription>
+                        <div className="relative pt-2">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                            <Input placeholder="Search summarized alerts..." className="pl-9" value={symbolSearch} onChange={(e) => setSymbolSearch(e.target.value)} />
+                        </div>
+                    </CardHeader>
+                    <CardContent>
+                        <ScrollArea className="h-[40vh]">
+                            {structuredSummaryData.length === 0 ? (
+                                <div className="text-center text-muted-foreground py-10 border rounded-md">{symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts triggered yet."}</div>
+                            ) : (
+                                <Accordion type="multiple" className="w-full space-y-4">
+                                    {structuredSummaryData.map(({ symbol, count, alerts }, idx) => (
+                                        <AccordionItem value={symbol} key={`${symbol}-${idx}`} className="border-b-0">
+                                            <AccordionTrigger className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors [&>svg]:ml-auto">
+                                                <div 
+                                                    className="flex-1 text-left cursor-pointer"
+                                                    onClick={(e) => { e.stopPropagation(); handleAlertClick(symbol); }}
+                                                >
+                                                    <h3 className="font-bold">{symbol.replace('.P', '')} ({count} alerts)</h3>
+                                                </div>
+                                            </AccordionTrigger>
+                                            <AccordionContent className="p-4 pt-0">
+                                                <div className="space-y-2 text-sm pl-4 border-l-2 border-dashed ml-2">
+                                                    {alerts.map((alert, index) => (
+                                                        <div key={`${alert.id}-${index}`} className="flex justify-between items-center">
+                                                            <div className="flex items-center gap-2"><span>{alert.time}:</span><span className={cn("font-semibold flex items-center", alert.percent > 0 ? 'text-green-500' : 'text-red-500')}>{alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}{alert.percent.toFixed(2)}%</span></div>
+                                                            <span className="text-muted-foreground text-xs">(${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </AccordionContent>
+                                        </AccordionItem>
+                                    ))}
+                                </Accordion>
+                            )}
+                        </ScrollArea>
+                    </CardContent>
+                </Card>
+            </div>
+             <div className="h-full">
+                <Card className="h-full flex flex-col">
                     <CardHeader>
                         <CardTitle>Favorite Assets</CardTitle>
                         <CardDescription>Your pinned assets for quick access.</CardDescription>
@@ -165,48 +209,6 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                     </CardContent>
                 </Card>
             </div>
-            <Card>
-                <CardHeader>
-                    <CardTitle>Alerts Summary</CardTitle>
-                    <CardDescription>Most frequent alerts. Click symbol to see its alert history chart.</CardDescription>
-                    <div className="relative pt-2">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                        <Input placeholder="Search summarized alerts..." className="pl-9" value={symbolSearch} onChange={(e) => setSymbolSearch(e.target.value)} />
-                    </div>
-                </CardHeader>
-                <CardContent>
-                    <ScrollArea className="h-[40vh]">
-                        {structuredSummaryData.length === 0 ? (
-                            <div className="text-center text-muted-foreground py-10 border rounded-md">{symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts triggered yet."}</div>
-                        ) : (
-                            <Accordion type="multiple" className="w-full space-y-4">
-                                {structuredSummaryData.map(({ symbol, count, alerts }, idx) => (
-                                    <AccordionItem value={symbol} key={`${symbol}-${idx}`} className="border-b-0">
-                                        <AccordionTrigger className="p-4 rounded-lg hover:bg-muted hover:no-underline transition-colors [&>svg]:ml-auto">
-                                            <div 
-                                                className="flex-1 text-left cursor-pointer"
-                                                onClick={(e) => { e.stopPropagation(); handleAlertClick(symbol); }}
-                                            >
-                                                <h3 className="font-bold">{symbol.replace('.P', '')} ({count} alerts)</h3>
-                                            </div>
-                                        </AccordionTrigger>
-                                        <AccordionContent className="p-4 pt-0">
-                                            <div className="space-y-2 text-sm pl-4 border-l-2 border-dashed ml-2">
-                                                {alerts.map((alert, index) => (
-                                                    <div key={`${alert.id}-${index}`} className="flex justify-between items-center">
-                                                        <div className="flex items-center gap-2"><span>{alert.time}:</span><span className={cn("font-semibold flex items-center", alert.percent > 0 ? 'text-green-500' : 'text-red-500')}>{alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}{alert.percent.toFixed(2)}%</span></div>
-                                                        <span className="text-muted-foreground text-xs">(${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </AccordionContent>
-                                    </AccordionItem>
-                                ))}
-                            </Accordion>
-                        )}
-                    </ScrollArea>
-                </CardContent>
-            </Card>
         </div>
     );
 }
@@ -311,7 +313,7 @@ export function Dashboard() {
             const change = ((current - price5sAgo) / price5sAgo) * 100;
             const lastAlertTime = lastAlertTimestamps[symbol] || 0;
   
-            if (Math.abs(change) > thresholdRef.current && (now - lastAlertTime > ALERT_INTERVAL_MS)) {
+            if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_INTERVAL_MS)) {
               lastAlertTimestamps[symbol] = now;
               const newAlert: Alert = {
                 id: `${symbol}_${now}_${Math.random()}`,
@@ -324,7 +326,12 @@ export function Dashboard() {
   
               setAlerts(prevAlerts => {
                 const symbolAlerts = prevAlerts[symbol] || [];
-                return { ...prevAlerts, [symbol]: [newAlert, ...symbolAlerts] };
+                const lastAlert = symbolAlerts[0];
+                 if (!lastAlert || lastAlert.old !== newAlert.old || lastAlert.new !== newAlert.new) {
+                    const updatedSymbolAlerts = [newAlert, ...symbolAlerts];
+                    return { ...prevAlerts, [symbol]: updatedSymbolAlerts };
+                }
+                return prevAlerts;
               });
             }
              newPrices[symbol] = { ...priceData, change, previous: price5sAgo, price5sAgo: current };
@@ -532,8 +539,8 @@ export function Dashboard() {
     summary, handleSummarize, favoritePrices, prices, onSymbolClick: handleSymbolClick, favorites, onToggleFavorite: handleToggleFavorite, structuredSummaryData, symbolSearch, setSymbolSearch, handleAlertClick,
     livePriceProps: { prices, symbolSearch, setSymbolSearch, onSymbolClick: handleSymbolClick, favorites, onToggleFavorite: handleToggleFavorite },
     alertsTabProps: { allAlerts, symbolSearch, setSymbolSearch, setAlerts, onAlertClick: handleAlertClick },
-    realTimeChartProps: { title: "Real-time Price Chart", description: "Live price movements for the selected symbol.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: realTimeChartData, noDataText: "Waiting for price data..." },
-    alertChartProps: { title: "Alert History Chart", description: "Historical price chart based on triggered alerts.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: alertChartData, noDataText: "Not enough alert data to display chart." },
+    realTimeChartProps: { title: "Real-time Price Chart", description: "Live price movements for the selected symbol.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: realTimeChartData, noDataText: "Waiting for price data...", prices, favorites, onToggleFavorite: handleToggleFavorite, onSymbolClick: handleSymbolClick },
+    alertChartProps: { title: "Alert History Chart", description: "Historical price chart based on triggered alerts.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: alertChartData, noDataText: "Not enough alert data to display chart.", prices, favorites, onToggleFavorite: handleToggleFavorite, onSymbolClick: handleSymbolClick },
     tradingSignalsProps: {
         signalState,
         analysisState,

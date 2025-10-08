@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useMemo, useState } from 'react';
@@ -22,6 +23,7 @@ interface LivePriceListProps {
     favorites: string[];
     onToggleFavorite: (symbol: string) => void;
     filterFavorites?: boolean;
+    singleSymbol?: string;
 }
 
 const formatPrice = (price: number) => {
@@ -93,16 +95,17 @@ const PriceItem = React.memo(function PriceItem({
     );
 });
 
-export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolClick, favorites, onToggleFavorite, filterFavorites = false }: LivePriceListProps) {
+export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolClick, favorites, onToggleFavorite, filterFavorites = false, singleSymbol }: LivePriceListProps) {
     const [showFavoritesOnly, setShowFavoritesOnly] = useState(filterFavorites);
 
     const filteredSymbols = useMemo(() => {
+        if (singleSymbol) return [singleSymbol];
         let symbols = (showFavoritesOnly || filterFavorites) ? favorites : SYMBOLS_TO_WATCH;
         if (filterFavorites) return symbols; // For dashboard view, don't use the text search
         return symbols.filter(symbol => 
           symbol.toLowerCase().includes(symbolSearch.toLowerCase())
         );
-      }, [symbolSearch, showFavoritesOnly, favorites, filterFavorites]);
+      }, [symbolSearch, showFavoritesOnly, favorites, filterFavorites, singleSymbol]);
       
     if (filterFavorites) {
         return (
