@@ -27,6 +27,9 @@ const MAX_HISTORY_POINTS = 720;
 const HISTORY_FETCH_BATCH_SIZE = 20;
 const ALERT_COOLDOWN_MS = 60000; // 60 seconds
 
+// This must be outside the component to be a stable reference for the WebSocket callback
+const lastAlertTimestamps: Record<string, number> = {};
+
 export type PriceData = {
   current: number;
   change: number;
@@ -225,9 +228,7 @@ export function Dashboard() {
   // State for News Feed
   const [newsFeed, setNewsFeed] = useState<NewsFeedState>({ loading: false, articles: [] });
 
-  const lastAlertTimestampsRef = useRef<Record<string, number>>({});
   const thresholdRef = useRef(threshold);
-
   useEffect(() => {
     thresholdRef.current = threshold;
   }, [threshold]);
@@ -249,10 +250,8 @@ export function Dashboard() {
     const currentTotalAlerts = allAlerts.length;
     if (currentTotalAlerts <= alertCountRef.current) return;
 
-    // Get only the new alerts that haven't had toasts shown for them yet
     const newAlerts = allAlerts.slice(0, currentTotalAlerts - alertCountRef.current);
     
-    // We reverse so the oldest new alert shows first
     newAlerts.reverse().forEach(alert => {
         toast({
             title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
@@ -261,9 +260,8 @@ export function Dashboard() {
         });
     });
     
-    // Update the ref to the new total count
     alertCountRef.current = currentTotalAlerts;
-  }, [allAlerts, isClient, toast]); // handleToastClick is not needed here as it is stable
+  }, [allAlerts, isClient]);
 
   const processPriceData = useCallback((trade: TradeMessage) => {
     const newPrice = parseFloat(trade.p);
@@ -272,16 +270,12 @@ export function Dashboard() {
     const symbol = trade.s + '.P';
     const now = Date.now();
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    
-    let shouldAlert = false;
-    let newAlert: Alert | null = null;
 
     setPrices(prevPrices => {
         const oldPriceData = prevPrices[symbol];
         const oldPrice = oldPriceData?.current;
 
         if (!oldPrice || oldPrice <= 0) {
-            // First price update for this symbol
             return {
                 ...prevPrices,
                 [symbol]: { current: newPrice, change: 0, previous: newPrice }
@@ -290,11 +284,11 @@ export function Dashboard() {
 
         const change = ((newPrice - oldPrice) / oldPrice) * 100;
         
-        const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
+        const lastAlertTime = lastAlertTimestamps[symbol] || 0;
         if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
-            shouldAlert = true;
-            lastAlertTimestampsRef.current[symbol] = now;
-            newAlert = {
+            lastAlertTimestamps[symbol] = now;
+            
+            const newAlert: Alert = {
                 id: `${symbol}_${now}_${Math.random()}`,
                 symbol,
                 percent: change,
@@ -302,6 +296,17 @@ export function Dashboard() {
                 new: newPrice,
                 time: currentTime,
             };
+
+            setAlerts(prevAlerts => {
+                const symbolAlerts = prevAlerts[symbol] || [];
+                // Simple duplicate check for the very last alert
+                const lastAlert = symbolAlerts[0];
+                if (lastAlert && lastAlert.old === newAlert.old && lastAlert.new === newAlert.new) {
+                    return prevAlerts;
+                }
+                const updatedSymbolAlerts = [newAlert, ...symbolAlerts];
+                return { ...prevAlerts, [symbol]: updatedSymbolAlerts };
+            });
         }
 
         return {
@@ -309,20 +314,6 @@ export function Dashboard() {
             [symbol]: { current: newPrice, change, previous: oldPrice }
         };
     });
-
-    if (shouldAlert && newAlert) {
-      const alertToAdd = newAlert;
-      setAlerts(prevAlerts => {
-          const symbolAlerts = prevAlerts[alertToAdd.symbol] || [];
-          const lastAlert = symbolAlerts[0];
-          // Check for genuine duplicates
-          if (lastAlert && lastAlert.old === alertToAdd.old && lastAlert.new === alertToAdd.new) {
-              return prevAlerts;
-          }
-          const updatedSymbolAlerts = [alertToAdd, ...symbolAlerts];
-          return { ...prevAlerts, [alertToAdd.symbol]: updatedSymbolAlerts };
-      });
-    }
 
     setPriceHistory(prevHistory => {
         const symbolHistory = prevHistory[symbol] ? [...prevHistory[symbol]] : [];
@@ -478,7 +469,6 @@ export function Dashboard() {
 
   const alertChartData = useMemo(() => {
       if (!isClient || !alerts[selectedChartSymbol] || alerts[selectedChartSymbol].length < 1) return [];
-      // Filter out alerts with invalid prices
       const validAlerts = alerts[selectedChartSymbol].filter(a => a.old > 0 && a.new > 0);
       
       const chartPoints = validAlerts.flatMap(a => [
@@ -502,7 +492,6 @@ export function Dashboard() {
 
   const realTimeChartData = useMemo(() => {
     if (!priceHistory[selectedChartSymbol]) return [];
-    // Filter out points with zero or invalid prices
     return priceHistory[selectedChartSymbol].filter(p => p.price > 0);
   }, [priceHistory, selectedChartSymbol]);
 
@@ -511,7 +500,7 @@ export function Dashboard() {
         symbol, 
         count: symbolAlerts.length, 
         alerts: symbolAlerts
-            .filter(a => a.new > 0 && a.old > 0) // Filter out bad data
+            .filter(a => a.new > 0 && a.old > 0)
             .sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime()) 
     })).sort((a, b) => b.count - a.count);
     
