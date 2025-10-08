@@ -236,7 +236,7 @@ export function Dashboard() {
   
   const allAlerts = useMemo(() => Object.values(alerts).flat(), [alerts]);
 
- const processPriceData = useCallback((trade: TradeMessage) => {
+ function processPriceData(trade: TradeMessage) {
     const newPrice = parseFloat(trade.p);
     // Ignore invalid or zero price updates
     if (isNaN(newPrice) || newPrice <= 0) {
@@ -249,36 +249,20 @@ export function Dashboard() {
 
     setPrices(prevPrices => {
         const oldPriceData = prevPrices[symbol];
-        // Ensure oldPrice is also a valid number before calculating change
-        const oldPrice = oldPriceData?.current && oldPriceData.current > 0 ? oldPriceData.current : newPrice;
-        
-        // Only proceed if oldPrice is valid and non-zero
-        if (oldPrice <= 0) {
-            return {
-                ...prevPrices,
-                [symbol]: { current: newPrice, change: 0, previous: newPrice }
-            };
-        }
+        const oldPrice = oldPriceData?.current;
 
-        const change = ((newPrice - oldPrice) / oldPrice) * 100;
+        let change = 0;
+        if (oldPrice && oldPrice > 0) {
+            change = ((newPrice - oldPrice) / oldPrice) * 100;
+        }
         
         const nextPrices = {
             ...prevPrices,
-            [symbol]: { current: newPrice, change, previous: oldPrice }
+            [symbol]: { current: newPrice, change, previous: oldPrice || newPrice }
         };
 
-        setPriceHistory(prevHistory => {
-            const nextHistory = { ...prevHistory };
-            if (!nextHistory[symbol]) nextHistory[symbol] = [];
-            nextHistory[symbol].push({ time: currentTime, price: newPrice });
-            if (nextHistory[symbol].length > MAX_HISTORY_POINTS) {
-                nextHistory[symbol].shift();
-            }
-            return nextHistory;
-        });
-
         const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
-        if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+        if (oldPrice && Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
             lastAlertTimestampsRef.current[symbol] = now;
             const newAlert: Alert = {
                 id: `${symbol}_${now}_${Math.random()}`,
@@ -290,23 +274,29 @@ export function Dashboard() {
             };
 
             setAlerts(prevAlerts => {
-                const updatedAlerts = { ...prevAlerts };
-                if (!updatedAlerts[symbol]) {
-                    updatedAlerts[symbol] = [];
+                const symbolAlerts = prevAlerts[symbol] || [];
+                const lastAlert = symbolAlerts[0];
+                // Check if the new alert is identical to the last one
+                if (lastAlert && lastAlert.old === newAlert.old && lastAlert.new === newAlert.new) {
+                    return prevAlerts;
                 }
-                
-                const lastAlert = updatedAlerts[symbol][0];
-                if (!lastAlert || lastAlert.old !== newAlert.old || lastAlert.new !== newAlert.new) {
-                    updatedAlerts[symbol].unshift(newAlert);
-                }
-        
-                return updatedAlerts;
+                const updatedSymbolAlerts = [newAlert, ...symbolAlerts];
+                return { ...prevAlerts, [symbol]: updatedSymbolAlerts };
             });
         }
 
         return nextPrices;
     });
-}, []);
+
+    setPriceHistory(prevHistory => {
+        const symbolHistory = prevHistory[symbol] ? [...prevHistory[symbol]] : [];
+        symbolHistory.push({ time: currentTime, price: newPrice });
+        if (symbolHistory.length > MAX_HISTORY_POINTS) {
+            symbolHistory.shift();
+        }
+        return { ...prevHistory, [symbol]: symbolHistory };
+    });
+}
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -371,7 +361,7 @@ export function Dashboard() {
     return () => {
         sockets.forEach(ws => ws.close());
     };
-}, [isClient, processPriceData]);
+}, [isClient]);
 
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
@@ -532,5 +522,3 @@ export function Dashboard() {
     </div>
   );
 }
-
-    
