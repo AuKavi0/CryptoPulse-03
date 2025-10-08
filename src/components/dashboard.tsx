@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -25,15 +26,16 @@ import { type GenerateTradingSignalInput, type GenerateTradingSignalOutput, type
 
 const MAX_HISTORY_POINTS = 720;
 const HISTORY_FETCH_BATCH_SIZE = 20;
-const ALERT_COOLDOWN_MS = 60000; // 60 seconds
+const ALERT_INTERVAL_MS = 5000; // Check for alerts every 5 seconds
 
-// This must be outside the component to be a stable reference for the WebSocket callback
+// This must be outside the component to be a stable reference
 const lastAlertTimestamps: Record<string, number> = {};
 
 export type PriceData = {
   current: number;
-  change: number;
-  previous: number;
+  change: number; // Change since last interval check
+  previous: number; // Price at last interval check
+  price5sAgo: number; // Price ~5s ago
 };
 
 export type Alert = {
@@ -245,12 +247,9 @@ export function Dashboard() {
   };
 
   useEffect(() => {
-    if (!isClient) return;
+    if (!isClient || allAlerts.length <= alertCountRef.current) return;
 
-    const currentTotalAlerts = allAlerts.length;
-    if (currentTotalAlerts <= alertCountRef.current) return;
-
-    const newAlerts = allAlerts.slice(0, currentTotalAlerts - alertCountRef.current);
+    const newAlerts = allAlerts.slice(0, allAlerts.length - alertCountRef.current);
     
     newAlerts.reverse().forEach(alert => {
         toast({
@@ -260,59 +259,25 @@ export function Dashboard() {
         });
     });
     
-    alertCountRef.current = currentTotalAlerts;
+    alertCountRef.current = allAlerts.length;
   }, [allAlerts, isClient]);
 
-  const processPriceData = useCallback((trade: TradeMessage) => {
+  const processPriceData = (trade: TradeMessage) => {
     const newPrice = parseFloat(trade.p);
     if (isNaN(newPrice) || newPrice <= 0) return;
 
     const symbol = trade.s + '.P';
-    const now = Date.now();
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
     setPrices(prevPrices => {
-        const oldPriceData = prevPrices[symbol];
-        const oldPrice = oldPriceData?.current;
-
-        if (!oldPrice || oldPrice <= 0) {
-            return {
-                ...prevPrices,
-                [symbol]: { current: newPrice, change: 0, previous: newPrice }
-            };
-        }
-
-        const change = ((newPrice - oldPrice) / oldPrice) * 100;
-        
-        const lastAlertTime = lastAlertTimestamps[symbol] || 0;
-        if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
-            lastAlertTimestamps[symbol] = now;
-            
-            const newAlert: Alert = {
-                id: `${symbol}_${now}_${Math.random()}`,
-                symbol,
-                percent: change,
-                old: oldPrice,
-                new: newPrice,
-                time: currentTime,
-            };
-
-            setAlerts(prevAlerts => {
-                const symbolAlerts = prevAlerts[symbol] || [];
-                // Simple duplicate check for the very last alert
-                const lastAlert = symbolAlerts[0];
-                if (lastAlert && lastAlert.old === newAlert.old && lastAlert.new === newAlert.new) {
-                    return prevAlerts;
-                }
-                const updatedSymbolAlerts = [newAlert, ...symbolAlerts];
-                return { ...prevAlerts, [symbol]: updatedSymbolAlerts };
-            });
-        }
-
+      const oldPriceData = prevPrices[symbol];
+      if (!oldPriceData) {
         return {
-            ...prevPrices,
-            [symbol]: { current: newPrice, change, previous: oldPrice }
+          ...prevPrices,
+          [symbol]: { current: newPrice, change: 0, previous: newPrice, price5sAgo: newPrice }
         };
+      }
+      return { ...prevPrices, [symbol]: { ...oldPriceData, current: newPrice } };
     });
 
     setPriceHistory(prevHistory => {
@@ -323,7 +288,52 @@ export function Dashboard() {
         }
         return { ...prevHistory, [symbol]: symbolHistory };
     });
-  }, []);
+  };
+
+  useEffect(() => {
+    if (!isClient) return;
+  
+    const alertInterval = setInterval(() => {
+      const now = Date.now();
+      const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  
+      setPrices(prevPrices => {
+        const newPrices = { ...prevPrices };
+        for (const symbol in newPrices) {
+          const priceData = newPrices[symbol];
+          const { current, price5sAgo } = priceData;
+  
+          if (price5sAgo > 0) {
+            const change = ((current - price5sAgo) / price5sAgo) * 100;
+            const lastAlertTime = lastAlertTimestamps[symbol] || 0;
+  
+            if (Math.abs(change) > thresholdRef.current && (now - lastAlertTime > ALERT_INTERVAL_MS)) {
+              lastAlertTimestamps[symbol] = now;
+              const newAlert: Alert = {
+                id: `${symbol}_${now}_${Math.random()}`,
+                symbol,
+                percent: change,
+                old: price5sAgo,
+                new: current,
+                time: currentTime,
+              };
+  
+              setAlerts(prevAlerts => {
+                const symbolAlerts = prevAlerts[symbol] || [];
+                return { ...prevAlerts, [symbol]: [newAlert, ...symbolAlerts] };
+              });
+            }
+             newPrices[symbol] = { ...priceData, change, previous: price5sAgo, price5sAgo: current };
+          } else {
+             newPrices[symbol] = { ...priceData, price5sAgo: current };
+          }
+        }
+        return newPrices;
+      });
+    }, ALERT_INTERVAL_MS);
+  
+    return () => clearInterval(alertInterval);
+  }, [isClient]);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -365,16 +375,17 @@ export function Dashboard() {
     if (!isClient) return;
 
     const sockets: WebSocket[] = [];
+    const callback = (event: MessageEvent) => {
+        const trade = JSON.parse(event.data) as TradeMessage;
+        processPriceData(trade);
+    };
 
     SYMBOLS_TO_WATCH.forEach(symbol => {
         try {
             const streamName = symbol.replace('.P', '').toLowerCase() + '@trade';
             const ws = new WebSocket(`wss://fstream.binance.com/ws/${streamName}`);
             
-            ws.onmessage = (event) => {
-                const trade = JSON.parse(event.data) as TradeMessage;
-                processPriceData(trade);
-            };
+            ws.onmessage = callback;
 
             ws.onerror = (errorEvent) => {
                 console.log(`WebSocket error for ${symbol}:`, JSON.stringify(errorEvent, ["message", "name", "type", "code"]));
@@ -389,7 +400,7 @@ export function Dashboard() {
     return () => {
         sockets.forEach(ws => ws.close());
     };
-}, [isClient, processPriceData]);
+}, [isClient]);
 
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
