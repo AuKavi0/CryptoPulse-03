@@ -227,6 +227,7 @@ export function Dashboard() {
 
   const lastAlertTimestampsRef = useRef<Record<string, number>>({});
   const thresholdRef = useRef(threshold);
+  const alertCountRef = useRef(0);
 
   useEffect(() => {
     thresholdRef.current = threshold;
@@ -235,6 +236,28 @@ export function Dashboard() {
   useEffect(() => { setIsClient(true); }, []);
   
   const allAlerts = useMemo(() => Object.values(alerts).flat(), [alerts]);
+
+  const handleToastClick = useCallback((symbol: string) => {
+    setSelectedChartSymbol(symbol);
+    setActiveView('alerts');
+  }, []);
+
+  useEffect(() => {
+    if (!isClient || allAlerts.length <= alertCountRef.current) return;
+
+    const newAlerts = allAlerts.slice(0, allAlerts.length - alertCountRef.current);
+    
+    newAlerts.forEach(alert => {
+        toast({
+            title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
+            description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+            onClick: () => handleToastClick(alert.symbol)
+        });
+    });
+    
+    alertCountRef.current = allAlerts.length;
+  }, [allAlerts, isClient, toast, handleToastClick]);
+
 
  function processPriceData(trade: TradeMessage) {
     const newPrice = parseFloat(trade.p);
@@ -249,20 +272,24 @@ export function Dashboard() {
 
     setPrices(prevPrices => {
         const oldPriceData = prevPrices[symbol];
-        const oldPrice = oldPriceData?.current;
-
-        let change = 0;
-        if (oldPrice && oldPrice > 0) {
-            change = ((newPrice - oldPrice) / oldPrice) * 100;
+        // On first load, oldPriceData will be undefined. We need a valid previous price to calculate change.
+        if (!oldPriceData || oldPriceData.current <= 0) {
+            return {
+                ...prevPrices,
+                [symbol]: { current: newPrice, change: 0, previous: newPrice }
+            };
         }
+        
+        const oldPrice = oldPriceData.current;
+        const change = ((newPrice - oldPrice) / oldPrice) * 100;
         
         const nextPrices = {
             ...prevPrices,
-            [symbol]: { current: newPrice, change, previous: oldPrice || newPrice }
+            [symbol]: { current: newPrice, change, previous: oldPrice }
         };
 
         const lastAlertTime = lastAlertTimestampsRef.current[symbol] || 0;
-        if (oldPrice && Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
+        if (Math.abs(change) >= thresholdRef.current && (now - lastAlertTime > ALERT_COOLDOWN_MS)) {
             lastAlertTimestampsRef.current[symbol] = now;
             const newAlert: Alert = {
                 id: `${symbol}_${now}_${Math.random()}`,
@@ -276,12 +303,12 @@ export function Dashboard() {
             setAlerts(prevAlerts => {
                 const symbolAlerts = prevAlerts[symbol] || [];
                 const lastAlert = symbolAlerts[0];
-                // Check if the new alert is identical to the last one
-                if (lastAlert && lastAlert.old === newAlert.old && lastAlert.new === newAlert.new) {
-                    return prevAlerts;
+                // Only add if there is no last alert, OR if the new alert is different.
+                if (!lastAlert || lastAlert.old !== newAlert.old || lastAlert.new !== newAlert.new) {
+                    const updatedSymbolAlerts = [newAlert, ...symbolAlerts];
+                    return { ...prevAlerts, [symbol]: updatedSymbolAlerts };
                 }
-                const updatedSymbolAlerts = [newAlert, ...symbolAlerts];
-                return { ...prevAlerts, [symbol]: updatedSymbolAlerts };
+                return prevAlerts;
             });
         }
 
@@ -290,9 +317,12 @@ export function Dashboard() {
 
     setPriceHistory(prevHistory => {
         const symbolHistory = prevHistory[symbol] ? [...prevHistory[symbol]] : [];
-        symbolHistory.push({ time: currentTime, price: newPrice });
-        if (symbolHistory.length > MAX_HISTORY_POINTS) {
-            symbolHistory.shift();
+        // Only add valid prices to history
+        if (newPrice > 0) {
+            symbolHistory.push({ time: currentTime, price: newPrice });
+            if (symbolHistory.length > MAX_HISTORY_POINTS) {
+                symbolHistory.shift();
+            }
         }
         return { ...prevHistory, [symbol]: symbolHistory };
     });
@@ -323,6 +353,7 @@ export function Dashboard() {
         if (savedAlerts) {
             const parsedAlerts = JSON.parse(savedAlerts);
             setAlerts(parsedAlerts);
+            alertCountRef.current = Object.values(parsedAlerts).flat().length;
         }
         const savedFavorites = localStorage.getItem('cryptoPulseFavorites');
         if (savedFavorites) setFavorites(JSON.parse(savedFavorites));
