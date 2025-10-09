@@ -149,8 +149,8 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                 </Card>
                  <Card>
                     <CardHeader>
-                        <CardTitle>Alerts & Signals Summary</CardTitle>
-                        <CardDescription>Most frequent alerts and signals. Click a symbol to see its history chart.</CardDescription>
+                        <CardTitle>Alerts Summary</CardTitle>
+                        <CardDescription>Most frequent price alerts. Click a symbol to see its history chart.</CardDescription>
                         <div className="relative pt-2">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input placeholder="Search summarized alerts..." className="pl-9" value={symbolSearch} onChange={(e) => setSymbolSearch(e.target.value)} />
@@ -159,7 +159,7 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                     <CardContent>
                         <ScrollArea className="h-[40vh]">
                             {structuredSummaryData.length === 0 ? (
-                                <div className="text-center text-muted-foreground py-10 border rounded-md">{symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts or signals triggered yet."}</div>
+                                <div className="text-center text-muted-foreground py-10 border rounded-md">{symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts have been triggered yet."}</div>
                             ) : (
                                 <Accordion type="multiple" className="w-full space-y-4">
                                     {structuredSummaryData.map(({ symbol, count, alerts }, idx) => (
@@ -175,23 +175,10 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                                             <AccordionContent className="p-4 pt-0">
                                                 <div className="space-y-2 text-sm pl-4 border-l-2 border-dashed ml-2">
                                                     {alerts.map((alert, index) => {
-                                                        const isSignal = alert.percent === -9999;
-                                                        const isLongSignal = isSignal && alert.old > 0;
-
                                                         return (
                                                             <div key={`${alert.id}-${index}`} className="flex justify-between items-center">
-                                                                {isSignal ? (
-                                                                    <div className="flex items-center gap-2">
-                                                                        <TrendingUp className="h-4 w-4 text-blue-500"/>
-                                                                        <span className={cn("font-semibold", isLongSignal ? 'text-green-500' : 'text-red-500')}>{alert.reason}</span>
-                                                                        <span className="text-muted-foreground text-xs">({alert.time})</span>
-                                                                    </div>
-                                                                ) : (
-                                                                    <>
-                                                                        <div className="flex items-center gap-2"><span>{alert.time}:</span><span className={cn("font-semibold flex items-center", alert.percent > 0 ? 'text-green-500' : 'text-red-500')}>{alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}{alert.percent.toFixed(2)}%</span></div>
-                                                                        <span className="text-muted-foreground text-xs">(${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})</span>
-                                                                    </>
-                                                                )}
+                                                                <div className="flex items-center gap-2"><span>{alert.time}:</span><span className={cn("font-semibold flex items-center", alert.percent > 0 ? 'text-green-500' : 'text-red-500')}>{alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}{alert.percent.toFixed(2)}%</span></div>
+                                                                <span className="text-muted-foreground text-xs">(${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})</span>
                                                             </div>
                                                         )
                                                     })}
@@ -575,17 +562,24 @@ export function Dashboard() {
   }, [priceHistory, selectedChartSymbol]);
 
   const structuredSummaryData = useMemo(() => {
-    let data = Object.entries(alerts).map(([symbol, symbolAlerts]) => ({ 
-        symbol, 
-        count: symbolAlerts.length, 
-        alerts: symbolAlerts
-            .sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime()) 
-    })).sort((a, b) => b.count - a.count);
+    const data = Object.entries(alerts).map(([symbol, symbolAlerts]) => {
+        const priceAlerts = symbolAlerts.filter(a => a.percent !== -9999);
+        return { 
+            symbol, 
+            count: priceAlerts.length, 
+            alerts: priceAlerts
+                .sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime()) 
+        };
+    })
+    .filter(item => item.count > 0) // Only include symbols that have price alerts
+    .sort((a, b) => b.count - a.count);
     
-    if (symbolSearch) data = data.filter(item => item.symbol.toLowerCase().includes(symbolSearch.toLowerCase()));
+    if (symbolSearch) {
+        return data.filter(item => item.symbol.toLowerCase().includes(symbolSearch.toLowerCase()));
+    }
     
     return data;
-  }, [alerts, symbolSearch]);
+}, [alerts, symbolSearch]);
   
   const favoritePrices = useMemo(() => SYMBOLS_TO_WATCH.filter(s => favorites.includes(s)), [favorites]);
 
@@ -630,3 +624,5 @@ export function Dashboard() {
     </div>
   );
 }
+
+    
