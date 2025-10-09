@@ -1,3 +1,4 @@
+
 export const SYMBOLS_TO_WATCH = [
     "1000000BOBUSDT.P",
     "1000000MOGUSDT.P",

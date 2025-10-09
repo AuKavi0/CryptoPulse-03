@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -11,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowDown, ArrowUp, Sparkles, Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, Sparkles, Search, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
 import { Input } from './ui/input';
@@ -45,6 +44,7 @@ export type Alert = {
   old: number;
   new: number;
   time: string;
+  reason?: string; // For signals
 };
 
 type BinanceKlinesResponse = (string | number)[][];
@@ -149,8 +149,8 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                 </Card>
                  <Card>
                     <CardHeader>
-                        <CardTitle>Alerts Summary</CardTitle>
-                        <CardDescription>Most frequent alerts. Click symbol to see its alert history chart.</CardDescription>
+                        <CardTitle>Alerts & Signals Summary</CardTitle>
+                        <CardDescription>Most frequent alerts and signals. Click a symbol to see its history chart.</CardDescription>
                         <div className="relative pt-2">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input placeholder="Search summarized alerts..." className="pl-9" value={symbolSearch} onChange={(e) => setSymbolSearch(e.target.value)} />
@@ -159,7 +159,7 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                     <CardContent>
                         <ScrollArea className="h-[40vh]">
                             {structuredSummaryData.length === 0 ? (
-                                <div className="text-center text-muted-foreground py-10 border rounded-md">{symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts triggered yet."}</div>
+                                <div className="text-center text-muted-foreground py-10 border rounded-md">{symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts or signals triggered yet."}</div>
                             ) : (
                                 <Accordion type="multiple" className="w-full space-y-4">
                                     {structuredSummaryData.map(({ symbol, count, alerts }, idx) => (
@@ -174,12 +174,27 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                                             </AccordionTrigger>
                                             <AccordionContent className="p-4 pt-0">
                                                 <div className="space-y-2 text-sm pl-4 border-l-2 border-dashed ml-2">
-                                                    {alerts.map((alert, index) => (
-                                                        <div key={`${alert.id}-${index}`} className="flex justify-between items-center">
-                                                            <div className="flex items-center gap-2"><span>{alert.time}:</span><span className={cn("font-semibold flex items-center", alert.percent > 0 ? 'text-green-500' : 'text-red-500')}>{alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}{alert.percent.toFixed(2)}%</span></div>
-                                                            <span className="text-muted-foreground text-xs">(${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})</span>
-                                                        </div>
-                                                    ))}
+                                                    {alerts.map((alert, index) => {
+                                                        const isSignal = alert.percent === -9999;
+                                                        const isLongSignal = isSignal && alert.old > 0;
+
+                                                        return (
+                                                            <div key={`${alert.id}-${index}`} className="flex justify-between items-center">
+                                                                {isSignal ? (
+                                                                    <div className="flex items-center gap-2">
+                                                                        <TrendingUp className="h-4 w-4 text-blue-500"/>
+                                                                        <span className={cn("font-semibold", isLongSignal ? 'text-green-500' : 'text-red-500')}>{alert.reason}</span>
+                                                                        <span className="text-muted-foreground text-xs">({alert.time})</span>
+                                                                    </div>
+                                                                ) : (
+                                                                    <>
+                                                                        <div className="flex items-center gap-2"><span>{alert.time}:</span><span className={cn("font-semibold flex items-center", alert.percent > 0 ? 'text-green-500' : 'text-red-500')}>{alert.percent > 0 ? <ArrowUp className="h-4 w-4" /> : <ArrowDown className="h-4 w-4" />}{alert.percent.toFixed(2)}%</span></div>
+                                                                        <span className="text-muted-foreground text-xs">(${formatPriceFixed(alert.old)} → ${formatPriceFixed(alert.new)})</span>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                        )
+                                                    })}
                                                 </div>
                                             </AccordionContent>
                                         </AccordionItem>
@@ -258,9 +273,10 @@ export function Dashboard() {
     const newAlerts = allAlerts.slice(allAlerts.length - alertCountRef.current);
     
     newAlerts.reverse().forEach(alert => {
+        const isSignal = alert.percent === -9999;
         toast({
-            title: `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
-            description: `Change of ${alert.percent.toFixed(2)}% detected.`,
+            title: isSignal ? `💡 Trading Signal: ${alert.symbol.replace('.P', '')}` : `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
+            description: isSignal ? alert.reason : `Change of ${alert.percent.toFixed(2)}% detected.`,
             onClick: () => handleToastClick(alert.symbol)
         });
     });
@@ -440,9 +456,50 @@ export function Dashboard() {
               result = allResults.signals;
           }
           setSignalState({ loading: false, data: result, error: null });
-          if (result.length === 0 || (result.length === 1 && result[0].signalType === 'NO_SIGNAL')) {
-              toast({ title: "No Signals Found", description: `Your scan with the ${selectedStrategy} strategy did not yield any actionable trading signals.` });
-          }
+
+          if (result.length > 0) {
+            const newSignalAlerts: Record<string, Alert[]> = {};
+            const now = Date.now();
+
+            result.forEach((signal, index) => {
+                if (signal.signalType !== 'NO_SIGNAL' && signal.entry) {
+                    const signalAlert: Alert = {
+                        id: `signal_${now}_${index}`,
+                        symbol: signal.asset,
+                        percent: -9999, // Special value to identify a signal
+                        old: signal.signalType === 'LONG' ? signal.entry : -signal.entry, // Use sign to denote LONG/SHORT
+                        new: 0, // Not used for signals
+                        time: new Date(signal.timestamp).toLocaleTimeString('en-US', { hour12: false }),
+                        reason: signal.reason,
+                    };
+                    if (!newSignalAlerts[signal.asset]) {
+                        newSignalAlerts[signal.asset] = [];
+                    }
+                    newSignalAlerts[signal.asset].push(signalAlert);
+                }
+            });
+
+            if (Object.keys(newSignalAlerts).length > 0) {
+                 setAlerts(prevAlerts => {
+                    const newAlertsState = JSON.parse(JSON.stringify(prevAlerts));
+                    for (const symbol in newSignalAlerts) {
+                        if (newAlertsState[symbol]) {
+                            newAlertsState[symbol] = [...newSignalAlerts[symbol], ...newAlertsState[symbol]];
+                        } else {
+                            newAlertsState[symbol] = newSignalAlerts[symbol];
+                        }
+                    }
+                    return newAlertsState;
+                });
+            }
+        }
+        
+        const foundSignalsCount = result.filter(s => s.signalType !== 'NO_SIGNAL').length;
+        if (foundSignalsCount === 0) {
+            toast({ title: "No Signals Found", description: `Your scan with the ${selectedStrategy} strategy did not yield any actionable trading signals.` });
+        } else {
+            toast({ title: "Scan Complete", description: `Found ${foundSignalsCount} new trading signal(s).` });
+        }
       } catch (e: any) {
           console.error("Error generating trading signal(s):", e);
           const errorMessage = e.message || "An unknown error occurred.";
@@ -491,7 +548,7 @@ export function Dashboard() {
 
   const alertChartData = useMemo(() => {
       if (!isClient || !alerts[selectedChartSymbol] || alerts[selectedChartSymbol].length < 1) return [];
-      const validAlerts = alerts[selectedChartSymbol].filter(a => a.old > 0 && a.new > 0);
+      const validAlerts = alerts[selectedChartSymbol].filter(a => a.old > 0 && a.new > 0 && a.percent !== -9999);
       
       const chartPoints = validAlerts.flatMap(a => [
           { time: a.time, price: a.old },
@@ -522,7 +579,6 @@ export function Dashboard() {
         symbol, 
         count: symbolAlerts.length, 
         alerts: symbolAlerts
-            .filter(a => a.new > 0 && a.old > 0)
             .sort((a, b) => new Date(`1970/01/01 ${b.time}`).getTime() - new Date(`1970/01/01 ${a.time}`).getTime()) 
     })).sort((a, b) => b.count - a.count);
     
@@ -540,7 +596,7 @@ export function Dashboard() {
     livePriceProps: { prices, symbolSearch, setSymbolSearch, onSymbolClick: handleSymbolClick, favorites, onToggleFavorite: handleToggleFavorite },
     alertsTabProps: { allAlerts, symbolSearch, setSymbolSearch, setAlerts, onAlertClick: handleAlertClick },
     realTimeChartProps: { title: "Real-time Price Chart", description: "Live price movements for the selected symbol.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: realTimeChartData, noDataText: "Waiting for price data...", prices, favorites, onToggleFavorite: handleToggleFavorite, onSymbolClick: handleSymbolClick },
-    alertChartProps: { title: "Alert History Chart", description: "Historical price chart based on triggered alerts.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: alertChartData, noDataText: "Not enough alert data to display chart.", prices, favorites, onToggleFavorite: handleToggleFavorite, onSymbolClick: handleSymbolClick },
+    alertChartProps: { title: "Alert History Chart", description: "Historical price chart based on triggered alerts.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: alertChartData, noDataText: "Not enough alert data to display chart for this symbol.", prices, favorites, onToggleFavorite: handleToggleFavorite, onSymbolClick: handleSymbolClick },
     tradingSignalsProps: {
         signalState,
         analysisState,
