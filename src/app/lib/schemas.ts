@@ -26,7 +26,7 @@ export type GenerateNewsFeedOutput = z.infer<typeof GenerateNewsFeedOutputSchema
 export const GenerateTradingSignalInputSchema = z.object({
   symbol: z.string().describe('The cryptocurrency symbol (e.g., BTCUSDT.P).'),
   timeframe: z.enum(['1m','5m','15m','30m','1h','4h','8h','12h','1d']).default('1h').describe('The timeframe for the analysis (e.g., 1h, 4h, 1d).'),
-  strategy: z.enum(["ULTRA_SIGNAL", "SUPER_SIGNAL", "MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator", "STC"]).default("MACD").describe("The trading strategy to use."),
+  strategy: z.enum(["ULTRA_SIGNAL", "SUPER_SIGNAL", "MOON_LANDING", "MACD", "SUPERTREND", "RSI", "ROC", "PSAR", "CHANDELIER_EXIT", "2_EMA_CROSS", "TSI", "Stochastic", "SSL Channel", "DMI (ADX)", "Awesome Oscillator", "VWAP", "Ichimoku", "B-Xtrender", "Vortex Indicator", "STC"]).default("MACD").describe("The trading strategy to use."),
 });
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
 
@@ -61,3 +61,5 @@ export const AnalyzeTradingSignalOutputSchema = z.object({
   analysis: z.string().describe('A detailed, multi-paragraph analysis of the trading signal, explaining the indicators, potential risks, and market context.'),
 });
 export type AnalyzeTradingSignalOutput = z.infer<typeof AnalyzeTradingSignalOutputSchema>;
+
+    

@@ -43,6 +43,7 @@ interface TradingSignalsSheetProps {
 }
 
 const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
+    { value: "MOON_LANDING", label: "Moon Landing", description: "MACD multi-timeframe resonance strategy. Scans ONE symbol." },
     { value: "ULTRA_SIGNAL", label: "Ultra Signal (17x Combo)", description: "High-conviction signal requiring 70% consensus from 17 indicators. Scans ONE symbol." },
     { value: "SUPER_SIGNAL", label: "Super Signal (3x Combo)", description: "High-conviction signal using EMA Cross, MACD, and SuperTrend. Scans ALL symbols." },
     { value: "MACD", label: "MACD Crossover", description: "Trend-following momentum indicator. Scans ALL symbols." },
@@ -91,7 +92,8 @@ export function TradingSignalsSheet({
     const symbolComboboxItems = useMemo(() => SYMBOLS_TO_WATCH.map(symbol => ({ value: symbol, label: symbol.replace('.P', '') })), []);
     
     const selectedStrategyDescription = STRATEGIES.find(s => s.value === selectedStrategy)?.description;
-    const scanButtonText = selectedStrategy === 'ULTRA_SIGNAL' 
+    const isSingleSymbolStrategy = selectedStrategy === 'ULTRA_SIGNAL' || selectedStrategy === 'MOON_LANDING';
+    const scanButtonText = isSingleSymbolStrategy 
         ? <> <Search className="mr-2 h-4 w-4" /> Scan {selectedSymbol.replace('.P','')} </>
         : <> <Search className="mr-2 h-4 w-4" /> Scan All Symbols </>;
 
@@ -114,7 +116,7 @@ export function TradingSignalsSheet({
             </CardHeader>
             <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {selectedStrategy === 'ULTRA_SIGNAL' && (
+                    {isSingleSymbolStrategy && (
                         <div>
                             <Label htmlFor="symbol-select">Symbol</Label>
                             <Combobox items={symbolComboboxItems} value={selectedSymbol} onChange={setSelectedSymbol} placeholder="Select a symbol..." searchPlaceholder="Search symbols..." notfoundtext="No symbols found." className="w-full" />
@@ -124,10 +126,10 @@ export function TradingSignalsSheet({
                         <Label htmlFor="timeframe-select">Timeframe</Label>
                         <Select value={selectedTimeframe} onValueChange={(value) => setSelectedTimeframe(value as Timeframe)}>
                             <SelectTrigger id="timeframe-select" className="w-full"><SelectValue placeholder="Select a timeframe" /></SelectTrigger>
-                            <SelectContent>{TIMEFRAMES.map(tf => <SelectItem key={tf.value} value={tf.value}>{tf.label}</SelectItem>)}</SelectContent>
+                            <SelectContent>{TIMEFRAMES.map(tf => <SelectItem key={tf.value} value={tf.value} disabled={selectedStrategy === 'MOON_LANDING' && !['15m','30m','1h','4h'].includes(tf.value)}>{tf.label}</SelectItem>)}</SelectContent>
                         </Select>
                     </div>
-                    <div className={cn(selectedStrategy !== 'ULTRA_SIGNAL' ? 'sm:col-span-2' : '')}>
+                    <div className={cn(!isSingleSymbolStrategy ? 'sm:col-span-2' : '')}>
                         <Label htmlFor="strategy-select">Strategy</Label>
                         <Select value={selectedStrategy} onValueChange={(value) => setSelectedStrategy(value as Strategy)}>
                             <SelectTrigger id="strategy-select" className="w-full"><SelectValue placeholder="Select a strategy" /></SelectTrigger>
@@ -230,3 +232,5 @@ export function TradingSignalsSheet({
         </Card>
     );
 }
+
+    

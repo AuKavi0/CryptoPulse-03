@@ -105,6 +105,7 @@ export async function generateTradingSignal(input: GenerateTradingSignalInput): 
   return generateTradingSignalFlow(input);
 }
 
+const TIMEFRAME_HIERARCHY: GenerateTradingSignalInput['timeframe'][] = ['15m', '30m', '1h', '4h', '12h', '1d'];
 
 const generateTradingSignalFlow = ai.defineFlow(
   {
@@ -126,6 +127,93 @@ const generateTradingSignalFlow = ai.defineFlow(
     const latestAtr = atrResults[latestIndex];
 
     switch (strategy) {
+        case "MOON_LANDING": {
+            if (!latestAtr) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate ATR for risk management.", timestamp };
+            }
+
+            const currentIndex = TIMEFRAME_HIERARCHY.indexOf(timeframe);
+            if (currentIndex === -1) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Base timeframe not valid for Moon Landing strategy.", timestamp };
+            }
+
+            // 1. Check for crossover on the base timeframe
+            const baseMacdResults = calculateMACD(ohlcv.map(c => c.close), MACD_FAST_PERIOD, MACD_SLOW_PERIOD, MACD_SIGNAL_PERIOD);
+            if (!baseMacdResults || baseMacdResults.length <= latestIndex) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate MACD for base timeframe.", timestamp };
+            }
+            const latestBaseMacd = baseMacdResults[latestIndex];
+            const prevBaseMacd = baseMacdResults[latestIndex - 1];
+
+            if (!latestBaseMacd || !prevBaseMacd) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Not enough MACD data for crossover check.", timestamp };
+            }
+            
+            const isBullishCross = prevBaseMacd.macdLine <= prevBaseMacd.signalLine && latestBaseMacd.macdLine > latestBaseMacd.signalLine;
+            const isBearishCross = prevBaseMacd.macdLine >= prevBaseMacd.signalLine && latestBaseMacd.macdLine < latestBaseMacd.signalLine;
+
+            if (!isBullishCross && !isBearishCross) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "No MACD crossover on the base timeframe.", timestamp };
+            }
+
+            // 2. Check for resonance on higher timeframes
+            const higherTimeframes = TIMEFRAME_HIERARCHY.slice(currentIndex + 1);
+            if (higherTimeframes.length === 0) {
+                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "No higher timeframes to check for resonance.", timestamp };
+            }
+            
+            const resonanceChecks = await Promise.all(higherTimeframes.map(async (htf) => {
+                const htfOhlcv = await fetchOHLCV(symbol, htf);
+                if (!htfOhlcv || htfOhlcv.length === 0) return null;
+                const htfMacd = calculateMACD(htfOhlcv.map(c => c.close), MACD_FAST_PERIOD, MACD_SLOW_PERIOD, MACD_SIGNAL_PERIOD);
+                if (!htfMacd || htfMacd.length === 0) return null;
+                const latestHtfMacd = htfMacd[htfMacd.length - 1];
+                return latestHtfMacd ? { isBullish: latestHtfMacd.macdLine > latestHtfMacd.signalLine, isBearish: latestHtfMacd.macdLine < latestHtfMacd.signalLine } : null;
+            }));
+
+            const validChecks = resonanceChecks.filter(c => c !== null);
+            if (validChecks.length === 0) {
+                return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not fetch data for resonance check.", timestamp };
+            }
+
+            if (isBullishCross) {
+                const isBullishResonance = validChecks.every(c => c?.isBullish);
+                if (isBullishResonance) {
+                    const entry_price = latestCandle.close;
+                    const sl = entry_price - (latestAtr * 2);
+                    const risk = entry_price - sl;
+                    if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for LONG.", timestamp };
+                    return {
+                        signalType: "LONG", asset: symbol, timeframe, entry: entry_price,
+                        tp1: entry_price + risk * 1.5, tp2: entry_price + risk * 3.0, sl,
+                        reason: `Moon Landing: Bullish MACD resonance on ${timeframe} and ${higherTimeframes.join(', ')}.`,
+                        timestamp
+                    };
+                } else {
+                    return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Bullish crossover without higher timeframe resonance.", timestamp };
+                }
+            }
+
+            if (isBearishCross) {
+                const isBearishResonance = validChecks.every(c => c?.isBearish);
+                if (isBearishResonance) {
+                    const entry_price = latestCandle.close;
+                    const sl = entry_price + (latestAtr * 2);
+                    const risk = sl - entry_price;
+                    if (risk <= 0) return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Invalid risk for SHORT.", timestamp };
+                    return {
+                        signalType: "SHORT", asset: symbol, timeframe, entry: entry_price,
+                        tp1: entry_price - risk * 1.5, tp2: entry_price - risk * 3.0, sl,
+                        reason: `Moon Landing: Bearish MACD resonance on ${timeframe} and ${higherTimeframes.join(', ')}.`,
+                        timestamp
+                    };
+                } else {
+                    return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Bearish crossover without higher timeframe resonance.", timestamp };
+                }
+            }
+
+            break;
+        }
         case "ULTRA_SIGNAL": {
             if (!latestAtr) {
                 return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Could not calculate ATR for Ultra Signal.", timestamp };
@@ -923,3 +1011,5 @@ const generateTradingSignalFlow = ai.defineFlow(
     return { signalType: "NO_SIGNAL", asset: symbol, timeframe, entry: null, tp1: null, tp2: null, sl: null, reason: "Trading conditions were not met.", timestamp };
   }
 );
+
+    
