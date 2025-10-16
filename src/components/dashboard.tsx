@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useToast } from "@/hooks/use-toast";
 import { ArrowDown, ArrowUp, Sparkles, Search, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
@@ -217,7 +216,6 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
 }
 
 export function Dashboard() {
-  const { toast } = useToast();
   const [prices, setPrices] = useState<Record<string, PriceData>>({});
   const [alerts, setAlerts] = useState<Record<string, Alert[]>>({});
   const [threshold, setThreshold] = useState(0.5);
@@ -250,25 +248,8 @@ export function Dashboard() {
 
   const alertCountRef = useRef(0);
 
-  const handleToastClick = (symbol: string) => {
-    setSelectedChartSymbol(symbol);
-    setActiveView('alerts');
-  };
-
   useEffect(() => {
     if (!isClient || allAlerts.length <= alertCountRef.current) return;
-
-    const newAlerts = allAlerts.slice(alertCountRef.current);
-    
-    // newAlerts.reverse().forEach(alert => {
-    //     const isSignal = alert.percent === -9999;
-    //     toast({
-    //         title: isSignal ? `💡 Trading Signal: ${alert.symbol.replace('.P', '')}` : `🚨 Price Alert: ${alert.symbol.replace('.P', '')}`,
-    //         description: isSignal ? alert.reason : `Change of ${alert.percent.toFixed(2)}% detected.`,
-    //         onClick: () => handleToastClick(alert.symbol)
-    //     });
-    // });
-    
     alertCountRef.current = allAlerts.length;
   }, [allAlerts, isClient]);
 
@@ -423,7 +404,6 @@ export function Dashboard() {
 
   const handleSummarize = async () => {
     if (allAlerts.length === 0) { 
-        // toast({ title: "No data to summarize", variant: "destructive" }); 
         return; 
     }
     setSummary({ loading: true, text: '' });
@@ -485,17 +465,10 @@ export function Dashboard() {
             }
         }
         
-        const foundSignalsCount = result.filter(s => s.signalType !== 'NO_SIGNAL').length;
-        // if (foundSignalsCount === 0) {
-        //     toast({ title: "No Signals Found", description: `Your scan with the ${selectedStrategy} strategy did not yield any actionable trading signals.` });
-        // } else {
-        //     toast({ title: "Scan Complete", description: `Found ${foundSignalsCount} new trading signal(s).` });
-        // }
       } catch (e: any) {
           console.error("Error generating trading signal(s):", e);
           const errorMessage = e.message || "An unknown error occurred.";
           setSignalState({ loading: false, data: null, error: errorMessage });
-        //   toast({ title: "Error Scanning Signals", description: errorMessage, variant: "destructive" });
       }
   };
 
@@ -506,7 +479,6 @@ export function Dashboard() {
           setAnalysisState(prev => ({ ...prev, analysisText: analysisResult.analysis, loading: false }));
       } catch (e: any) {
           console.error("Error getting signal analysis:", e);
-        //   toast({ title: "Analysis Failed", description: "Could not generate AI analysis for this signal.", variant: "destructive" });
           setAnalysisState({ signal: null, analysisText: null, loading: false, isOpen: false });
       }
   };
@@ -526,16 +498,14 @@ export function Dashboard() {
         const result = await getNewsFeed({ topics, sourceUrl: "https://www.binance.com/en/support/announcement/list/48" });
         if (result.articles.length === 0) {
           setNewsFeed({ loading: false, articles: [] });
-        //   toast({ title: "No News Found", description: "The AI didn't find any relevant news this time. Try again later.", variant: "default" });
         } else {
           setNewsFeed({ loading: false, articles: result.articles });
         }
     } catch (error) {
         console.error("Error fetching news:", error);
-        // toast({ title: "Error Fetching News", description: "Could not generate news feed from AI.", variant: "destructive" });
         setNewsFeed({ loading: false, articles: [] });
     }
-  }, [toast]);
+  }, []);
 
   const alertChartData = useMemo(() => {
       if (!isClient || !alerts[selectedChartSymbol] || alerts[selectedChartSymbol].length < 1) return [];
@@ -628,3 +598,5 @@ export function Dashboard() {
     </div>
   );
 }
+
+    
