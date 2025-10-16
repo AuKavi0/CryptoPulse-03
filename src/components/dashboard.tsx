@@ -344,7 +344,7 @@ export function Dashboard() {
     }, ALERT_INTERVAL_MS);
   
     return () => clearInterval(alertInterval);
-  }, [isClient]);
+  }, [isClient, toast]);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -616,4 +616,3 @@ export function Dashboard() {
   );
 }
 
-    
