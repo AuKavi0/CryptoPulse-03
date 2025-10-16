@@ -393,7 +393,7 @@ export function Dashboard() {
 
     SYMBOLS_TO_WATCH.forEach(symbol => {
         try {
-            const streamName = symbol.replace('.P', '').toLowerCase() + '@trade';
+            const streamName = symbol.replace('.P', '') + '@trade';
             const ws = new WebSocket(`wss://fstream.binance.com/ws/${streamName}`);
             
             ws.onmessage = callback;
