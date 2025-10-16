@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowDown, ArrowUp, Sparkles, Search, TrendingUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, Sparkles, Search, TrendingUp, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
 import { Input } from './ui/input';
@@ -150,7 +150,7 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                 </Card>
                  <Card>
                     <CardHeader>
-                        <CardTitle>Alerts Summary</CardTitle>
+                        <CardTitle>Price Alerts Summary</CardTitle>
                         <CardDescription>Most frequent price alerts. Click a symbol to see its history chart.</CardDescription>
                         <div className="relative pt-2">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -160,7 +160,7 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                     <CardContent>
                         <ScrollArea className="h-[40vh]">
                             {structuredSummaryData.length === 0 ? (
-                                <div className="text-center text-muted-foreground py-10 border rounded-md">{symbolSearch ? `No symbols matching "${symbolSearch}"` : "No alerts have been triggered yet."}</div>
+                                <div className="text-center text-muted-foreground py-10 border rounded-md">{symbolSearch ? `No symbols matching "${symbolSearch}"` : "No price alerts have been triggered yet."}</div>
                             ) : (
                                 <Accordion type="multiple" className="w-full space-y-4">
                                     {structuredSummaryData.map(({ symbol, count, alerts }, idx) => (
@@ -313,8 +313,13 @@ export function Dashboard() {
 
               setTimeout(() => {
                 toast({
-                    title: `${symbol.replace('.P', '')} Price Alert`,
-                    description: `Price changed by ${change.toFixed(2)}%.`,
+                    title: (
+                        <div className="flex items-center gap-2">
+                            <AlertTriangle className="h-5 w-5 text-yellow-400" />
+                            <span className="font-bold">Price Alert: {symbol.replace('.P', '')}</span>
+                        </div>
+                    ),
+                    description: `Change of ${Math.abs(change).toFixed(2)}% detected.`,
                     onClick: () => handleAlertClick(symbol),
                 });
               }, 0);
@@ -339,7 +344,7 @@ export function Dashboard() {
     }, ALERT_INTERVAL_MS);
   
     return () => clearInterval(alertInterval);
-  }, [isClient, toast]);
+  }, [isClient]);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -611,3 +616,4 @@ export function Dashboard() {
   );
 }
 
+    
