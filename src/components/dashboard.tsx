@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -435,7 +436,7 @@ export function Dashboard() {
       setSignalState({ loading: true, data: null, error: null });
       try {
           let result: SignalWithAnalysis[];
-          if (selectedStrategy === 'ULTRA_SIGNAL') {
+          if (selectedStrategy === 'ULTRA_SIGNAL' || selectedStrategy === 'MOON_LANDING') {
               const singleResult = await getTradingSignal({ symbol: selectedSignalSymbol, strategy: selectedStrategy, timeframe: selectedTimeframe });
               result = [singleResult];
           } else {
@@ -624,5 +625,3 @@ export function Dashboard() {
     </div>
   );
 }
-
-    

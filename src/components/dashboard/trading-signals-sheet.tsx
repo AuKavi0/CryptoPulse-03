@@ -43,7 +43,7 @@ interface TradingSignalsSheetProps {
 }
 
 const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
-    { value: "MOON_LANDING", label: "Moon Landing", description: "MACD multi-timeframe resonance strategy. Scans ONE symbol." },
+    { value: "MOON_LANDING", label: "Moon Landing", description: "MACD multi-timeframe resonance strategy. Scans ONE selected symbol." },
     { value: "ULTRA_SIGNAL", label: "Ultra Signal (17x Combo)", description: "High-conviction signal requiring 70% consensus from 17 indicators. Scans ONE symbol." },
     { value: "SUPER_SIGNAL", label: "Super Signal (3x Combo)", description: "High-conviction signal using EMA Cross, MACD, and SuperTrend. Scans ALL symbols." },
     { value: "MACD", label: "MACD Crossover", description: "Trend-following momentum indicator. Scans ALL symbols." },
