@@ -131,7 +131,7 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                 <Card>
                     <CardHeader>
                         <CardTitle>AI Volatility Summary</CardTitle>
-                        <CardDescription>A GenAI-powered summary of market action based on all triggered alerts.</CardDescription>
+                        <CardDescription>A GenAI-powered summary of market action based on all triggered price alerts.</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <Button onClick={handleSummarize} disabled={summary.loading}>
@@ -311,11 +311,13 @@ export function Dashboard() {
                 time: currentTime,
               };
 
-              toast({
-                  title: `${symbol.replace('.P', '')} Price Alert`,
-                  description: `Price changed by ${change.toFixed(2)}%.`,
-                  onClick: () => handleAlertClick(symbol),
-              });
+              setTimeout(() => {
+                toast({
+                    title: `${symbol.replace('.P', '')} Price Alert`,
+                    description: `Price changed by ${change.toFixed(2)}%.`,
+                    onClick: () => handleAlertClick(symbol),
+                });
+              }, 0);
   
               setAlerts(prevAlerts => {
                 const symbolAlerts = prevAlerts[symbol] || [];
@@ -506,7 +508,7 @@ export function Dashboard() {
     try {
         const topics = ["Meme coin hype", "Solana ecosystem", "Base chain narrative", "AI-related crypto tokens", "Upcoming token unlocks", "Influencer mentions"];
         const result = await getNewsFeed({ topics, sourceUrl: "https://www.binance.com/en/support/announcement/list/48" });
-        if (result.articles.length === 0) {
+        if (!result || result.articles.length === 0) {
           setNewsFeed({ loading: false, articles: [] });
         } else {
           setNewsFeed({ loading: false, articles: result.articles });
@@ -609,4 +611,3 @@ export function Dashboard() {
   );
 }
 
-    
