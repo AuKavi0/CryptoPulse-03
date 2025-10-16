@@ -3,7 +3,7 @@
 "use client";
 
 import React, { useMemo, useState } from 'react';
-import { type PriceData } from '../dashboard';
+import { type PriceData, formatPriceFixed as formatPrice } from '../dashboard';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -25,13 +25,6 @@ interface LivePriceListProps {
     filterFavorites?: boolean;
     singleSymbol?: string;
 }
-
-const formatPrice = (price: number) => {
-    if (price < 10) {
-      return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 });
-    }
-    return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-};
 
 export const PriceItem = React.memo(function PriceItem({
     symbol,
