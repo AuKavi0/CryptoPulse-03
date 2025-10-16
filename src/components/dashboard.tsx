@@ -14,6 +14,7 @@ import { ArrowDown, ArrowUp, Sparkles, Search, TrendingUp } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from './ui/accordion';
 import { Input } from './ui/input';
+import { useToast } from '@/hooks/use-toast';
 
 import { AppNavigation } from './dashboard/nav';
 import { LivePriceList } from './dashboard/live-price-list';
@@ -226,6 +227,7 @@ export function Dashboard() {
   const [priceHistory, setPriceHistory] = useState<Record<string, { time: string; price: number }[]>>({});
   const [favorites, setFavorites] = useState<string[]>([]);
   const [activeView, setActiveView] = useState('dashboard');
+  const { toast } = useToast();
   
   // State for Trading Signals
   const [signalState, setSignalState] = useState<SignalState>({ loading: false, data: null, error: null });
@@ -308,6 +310,12 @@ export function Dashboard() {
                 new: current,
                 time: currentTime,
               };
+
+              toast({
+                  title: `${symbol.replace('.P', '')} Price Alert`,
+                  description: `Price changed by ${change.toFixed(2)}%.`,
+                  onClick: () => handleAlertClick(symbol),
+              });
   
               setAlerts(prevAlerts => {
                 const symbolAlerts = prevAlerts[symbol] || [];
@@ -329,7 +337,7 @@ export function Dashboard() {
     }, ALERT_INTERVAL_MS);
   
     return () => clearInterval(alertInterval);
-  }, [isClient]);
+  }, [isClient, toast]);
 
   const fetchInitialHistory = useCallback(async () => {
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
@@ -403,12 +411,14 @@ export function Dashboard() {
   const handleSymbolClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('price-chart'); };
 
   const handleSummarize = async () => {
-    if (allAlerts.length === 0) { 
+    const priceAlerts = allAlerts.filter(a => a.percent !== -9999);
+    if (priceAlerts.length === 0) { 
+        setSummary({ loading: false, text: 'No price alerts have been triggered yet to summarize.' });
         return; 
     }
     setSummary({ loading: true, text: '' });
     try {
-      const result = await getSummary({ alerts: allAlerts });
+      const result = await getSummary({ alerts: priceAlerts });
       setSummary({ loading: false, text: result });
     } catch (e) { setSummary({ loading: false, text: 'Failed to generate summary.' }); }
   };
