@@ -319,7 +319,7 @@ export function Dashboard() {
                             <span className="font-bold">Price Alert: {symbol.replace('.P', '')}</span>
                         </div>
                     ),
-                    description: `Change of ${Math.abs(change).toFixed(2)}% detected.`,
+                    description: `Change of ${change.toFixed(2)}% detected.`,
                     onClick: () => handleAlertClick(symbol),
                 });
               }, 0);
@@ -615,4 +615,3 @@ export function Dashboard() {
     </div>
   );
 }
-
