@@ -1,13 +1,55 @@
-channel = "stable-23.11"
-entrypoint = "index.js"
-
-[nix]
-channel = "stable-23.11"
-
-[deployment]
+# https://docs.replit.com/programming-ide/configuring-repl
+# The command that is run when the Repl is started.
 run = ["npm", "run", "start"]
-build = ["npm", "run", "build"]
 
-[[ports]]
-localPort = 3000
-externalPort = 80
+# The command that is run before the Repl is started.
+onBoot = ["npm", "install"]
+
+# The command that is run when the shell is started.
+[interpreter]
+command = ["npm", "run", "dev"]
+
+[packager]
+# The package manager to use.
+language = "typescript"
+
+# The command that is run to add a package.
+[packager.features]
+packageSearch = true
+guessImports = true
+enabledForHosting = false
+
+# The environment variables that are set in the Repl.
+[env]
+# The environment variables that are set in the Repl.
+# You can add your environment variables here.
+# For example:
+# FOO = "bar"
+# You can also use secrets. For example:
+# FOO = "secrets.FOO"
+# For more information, see https://docs.replit.com/programming-ide/workspace-features/secrets
+GEMINI_API_KEY = "secrets.GEMINI_API_KEY"
+
+# The configuration for the language server.
+[languages.typescript]
+# The pattern of files that are associated with the language.
+pattern = "**/*.{ts,tsx}"
+
+# The configuration for the language server.
+[languages.typescript.languageServer]
+# The command that is run to start the language server.
+start = "typescript-language-server --stdio"
+# The configuration for Prettier.
+[prettier]
+# The languages that Prettier should format.
+languages = ["css", "html", "javascript", "typescript"]
+
+# The configuration for the unit tests.
+[unitTest]
+# The languages that unit tests should be run for.
+languages = ["typescript"]
+
+# The configuration for the search.
+[search]
+# The directories that should be excluded from search.
+excluded = ["node_modules", ".next"]
