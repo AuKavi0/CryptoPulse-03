@@ -37,3 +37,17 @@ Based on the efficient `@trade` stream, the estimated data consumption is very l
   - A server-side Genkit flow scans all 400+ symbols simultaneously, calculating indicators like **EMA (Exponential Moving Average)**, **RSI (Relative Strength Index)**, **ATR (Average True Range)**, and **Volume**.
   - It identifies potential **`LONG`** (buy) or **`SHORT`** (sell) signals based on proven trading strategies (e.g., EMA crossovers confirmed by RSI and volume).
   - Results are presented in a clean, actionable format, including the suggested **entry price**, two **take-profit targets**, and a calculated **stop-loss level**.
+
+## Deployment on Replit
+
+You can deploy this application on Replit by following these steps:
+
+1.  **Import Project**: Import this project into your Replit account.
+2.  **Add Secrets**: The application requires a Gemini API key to power its AI features.
+    *   In the Replit sidebar, go to the **"Secrets"** tab (it looks like a padlock).
+    *   Add a new secret with the key `GEMINI_API_KEY` and paste your Google AI Studio API key as the value.
+3.  **Run the Application**:
+    *   Click the **"Run"** button. Replit will automatically install the dependencies and start the development server.
+    *   For a production deployment, use Replit's deployment features. The `.replit` file is already configured to use the correct build and start commands (`npm run build` and `npm run start`).
+
+Your application should now be running and accessible via the Replit webview URL.
