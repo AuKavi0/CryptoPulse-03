@@ -54,9 +54,8 @@ Before you can import the project into Replit, your project code must exist in a
     *   Click **"Create repository"**.
 3.  **Upload Your Project Files**:
     *   On the next page, GitHub will show you a URL for your new repository. Copy this URL (it will look like `https://github.com/your-username/your-repo-name.git`).
-    *   Open a terminal or command prompt on your local machine.
-    *   Navigate to the root directory of this project.
-    *   Run the following commands one by one:
+    *   Open the **built-in terminal** in your development environment. It's usually located in a tab at the bottom of the screen. When you open it, you'll already be in the correct project directory.
+    *   Run the following commands one by one in the terminal:
         ```bash
         # Initialize a new git repository in your project folder
         git init -b main
