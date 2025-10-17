@@ -40,14 +40,40 @@ Based on the efficient `@trade` stream, the estimated data consumption is very l
 
 ## Deployment on Replit
 
-You can deploy this application on Replit by following these steps:
+You can deploy this application on Replit by following these steps. The most common method is to import it from a GitHub repository.
 
-1.  **Import Project**: Import this project into your Replit account.
-2.  **Add Secrets**: The application requires a Gemini API key to power its AI features.
-    *   In the Replit sidebar, go to the **"Secrets"** tab (it looks like a padlock).
-    *   Add a new secret with the key `GEMINI_API_KEY` and paste your Google AI Studio API key as the value.
-3.  **Run the Application**:
-    *   Click the **"Run"** button. Replit will automatically install the dependencies and start the development server.
-    *   For a production deployment, use Replit's deployment features. The `.replit` file is already configured to use the correct build and start commands (`npm run build` and `npm run start`).
+### 1. Import Project from GitHub
 
-Your application should now be running and accessible via the Replit webview URL.
+1.  **Push to GitHub**: First, make sure your project code is in a GitHub repository.
+
+2.  **Log into Replit**: Go to `replit.com` and log into your account.
+
+3.  **Create a New Repl**: On your Replit dashboard, click the **`+ Create Repl`** button, which is usually at the top-left of the page.
+
+4.  **Import from GitHub**: A "Create a new Repl" modal will appear. In the top-right of this modal, click the **`Import from GitHub`** button.
+
+5.  **Connect and Select Repository**:
+    *   If you haven't connected your GitHub account to Replit yet, you will be prompted to do so.
+    *   Once connected, paste the URL of your GitHub repository into the "GitHub URL" field.
+    *   Replit will analyze the repository. It should automatically detect that this is a Next.js project and select the correct template.
+
+6.  **Create the Repl**: Click the **`Import from GitHub`** button at the bottom of the modal. Replit will clone your repository and set up the environment.
+
+### 2. Add Secrets
+The application requires a Gemini API key to power its AI features.
+
+*   In the Replit sidebar on the left, click the **"Secrets"** tab (it looks like a padlock).
+*   Add a new secret with the key `GEMINI_API_KEY` and paste your Google AI Studio API key as the value.
+
+### 3. Run the Application
+*   Once the project is imported and the secret is set, click the main **"Run"** button at the top of the screen.
+*   Replit will automatically run `npm install` to get all the packages.
+*   It will then start the application in development mode. You can view the live app in the "Webview" panel.
+
+### 4. Deploy for Production
+For a live, public URL, you'll need to deploy your application.
+
+*   In the top-right of your Repl, click the **`Deploy`** button.
+*   Follow the on-screen instructions. Replit will use the build and start commands configured in the `.replit` file (`npm run build` and `npm run start`) to create a production-ready deployment.
+
+Your application should now be deployed and accessible via a public Replit URL.
