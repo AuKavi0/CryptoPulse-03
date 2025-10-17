@@ -42,35 +42,66 @@ Based on the efficient `@trade` stream, the estimated data consumption is very l
 
 You can deploy this application on Replit by following these steps. The most common method is to import it from a GitHub repository.
 
-### 1. Import Project from GitHub
+### 1. Create a GitHub Repository and Push Your Code
+Before you can import the project into Replit, your project code must exist in a GitHub repository.
 
-1.  **Push to GitHub**: First, make sure your project code is in a GitHub repository.
+1.  **Sign in to GitHub**: Go to [github.com](https://github.com) and sign in.
+2.  **Create a New Repository**:
+    *   Click the **"+"** icon in the top-right corner and select **"New repository"**.
+    *   Give your repository a name (e.g., `crypto-pulse-dashboard`).
+    *   Choose whether to make it public or private.
+    *   **Do not** initialize it with a README, .gitignore, or license file, as your project already has these.
+    *   Click **"Create repository"**.
+3.  **Upload Your Project Files**:
+    *   On the next page, GitHub will show you a URL for your new repository. Copy this URL (it will look like `https://github.com/your-username/your-repo-name.git`).
+    *   Open a terminal or command prompt on your local machine.
+    *   Navigate to the root directory of this project.
+    *   Run the following commands one by one:
+        ```bash
+        # Initialize a new git repository in your project folder
+        git init -b main
 
-2.  **Log into Replit**: Go to `replit.com` and log into your account.
+        # Add all the files to be tracked by git
+        git add .
 
-3.  **Create a New Repl**: On your Replit dashboard, click the **`+ Create Repl`** button, which is usually at the top-left of the page.
+        # Create your first commit (a snapshot of your code)
+        git commit -m "Initial commit"
 
-4.  **Import from GitHub**: A "Create a new Repl" modal will appear. In the top-right of this modal, click the **`Import from GitHub`** button.
+        # Link your local repository to the one you created on GitHub
+        # Replace the URL with the one you copied from GitHub
+        git remote add origin https://github.com/your-username/your-repo-name.git
 
-5.  **Connect and Select Repository**:
+        # Push your code to the GitHub repository
+        git push -u origin main
+        ```
+
+### 2. Import Project from GitHub into Replit
+
+1.  **Log into Replit**: Go to `replit.com` and log into your account.
+
+2.  **Create a New Repl**: On your Replit dashboard, click the **`+ Create Repl`** button, which is usually at the top-left of the page.
+
+3.  **Import from GitHub**: A "Create a new Repl" modal will appear. In the top-right of this modal, click the **`Import from GitHub`** button.
+
+4.  **Connect and Select Repository**:
     *   If you haven't connected your GitHub account to Replit yet, you will be prompted to do so.
     *   Once connected, paste the URL of your GitHub repository into the "GitHub URL" field.
     *   Replit will analyze the repository. It should automatically detect that this is a Next.js project and select the correct template.
 
-6.  **Create the Repl**: Click the **`Import from GitHub`** button at the bottom of the modal. Replit will clone your repository and set up the environment.
+5.  **Create the Repl**: Click the **`Import from GitHub`** button at the bottom of the modal. Replit will clone your repository and set up the environment.
 
-### 2. Add Secrets
+### 3. Add Secrets
 The application requires a Gemini API key to power its AI features.
 
 *   In the Replit sidebar on the left, click the **"Secrets"** tab (it looks like a padlock).
 *   Add a new secret with the key `GEMINI_API_KEY` and paste your Google AI Studio API key as the value.
 
-### 3. Run the Application
+### 4. Run the Application
 *   Once the project is imported and the secret is set, click the main **"Run"** button at the top of the screen.
 *   Replit will automatically run `npm install` to get all the packages.
 *   It will then start the application in development mode. You can view the live app in the "Webview" panel.
 
-### 4. Deploy for Production
+### 5. Deploy for Production
 For a live, public URL, you'll need to deploy your application.
 
 *   In the top-right of your Repl, click the **`Deploy`** button.
