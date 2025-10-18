@@ -3,7 +3,7 @@
 "use client";
 
 import React, { useMemo, useState } from 'react';
-import { type PriceData, formatPriceFixed as formatPrice } from '../dashboard';
+import { type PriceData, formatPriceFixed } from '../dashboard';
 import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -81,7 +81,7 @@ export const PriceItem = React.memo(function PriceItem({
                 onClick={() => onSymbolClick(symbol)}
             >
                 <div className="text-xl font-bold">
-                    {priceData?.current ? `$${formatPrice(priceData.current)}` : <Skeleton className="h-6 w-24" />}
+                    {priceData?.current ? `$${formatPriceFixed(priceData.current)}` : <Skeleton className="h-6 w-24" />}
                 </div>
             </CardContent>
         </Card>

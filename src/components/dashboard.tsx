@@ -255,7 +255,7 @@ export function Dashboard() {
     alertCountRef.current = allAlerts.length;
   }, [allAlerts, isClient]);
 
-  const processPriceData = (trade: TradeMessage) => {
+  const processPriceData = useCallback((trade: TradeMessage) => {
     const newPrice = parseFloat(trade.p);
     if (isNaN(newPrice) || newPrice <= 0) return;
 
@@ -263,14 +263,11 @@ export function Dashboard() {
     const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
     setPrices(prevPrices => {
-      const oldPriceData = prevPrices[symbol];
-      if (!oldPriceData) {
+        const oldPriceData = prevPrices[symbol] || { current: newPrice, change: 0, previous: newPrice, price5sAgo: newPrice };
         return {
-          ...prevPrices,
-          [symbol]: { current: newPrice, change: 0, previous: newPrice, price5sAgo: newPrice }
+            ...prevPrices,
+            [symbol]: { ...oldPriceData, current: newPrice }
         };
-      }
-      return { ...prevPrices, [symbol]: { ...oldPriceData, current: newPrice } };
     });
 
     setPriceHistory(prevHistory => {
@@ -281,7 +278,7 @@ export function Dashboard() {
         }
         return { ...prevHistory, [symbol]: symbolHistory };
     });
-  };
+  }, []);
 
   useEffect(() => {
     if (!isClient) return;
@@ -411,7 +408,7 @@ export function Dashboard() {
     return () => {
         sockets.forEach(ws => ws.close());
     };
-}, [isClient]);
+}, [isClient, processPriceData]);
 
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
