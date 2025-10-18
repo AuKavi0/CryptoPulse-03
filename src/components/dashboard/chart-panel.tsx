@@ -7,7 +7,6 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/com
 import { Combobox } from '@/components/ui/combobox';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartConfig } from '@/components/ui/chart';
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts';
-import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 import { type PriceData, formatPriceFixed } from '../dashboard';
 import { LivePriceList } from './live-price-list';
 
@@ -29,15 +28,16 @@ interface ChartPanelProps {
     favorites: string[];
     onToggleFavorite: (symbol: string) => void;
     onSymbolClick: (symbol: string) => void;
+    symbolsToWatch: string[];
 }
 
-export function ChartPanel({ title, description, selectedSymbol, onSymbolChange, chartData, noDataText, prices, favorites, onToggleFavorite, onSymbolClick }: ChartPanelProps) {
+export function ChartPanel({ title, description, selectedSymbol, onSymbolChange, chartData, noDataText, prices, favorites, onToggleFavorite, onSymbolClick, symbolsToWatch }: ChartPanelProps) {
     const chartComboboxItems = useMemo(() => {
-        return SYMBOLS_TO_WATCH.map(symbol => ({
+        return symbolsToWatch.map(symbol => ({
             value: symbol,
             label: symbol.replace('.P', '')
         }));
-    }, []);
+    }, [symbolsToWatch]);
 
     return (
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6 h-full">
@@ -81,6 +81,7 @@ export function ChartPanel({ title, description, selectedSymbol, onSymbolChange,
             </Card>
              <div className="h-full">
                 <LivePriceList 
+                    symbolsToWatch={symbolsToWatch}
                     prices={prices} 
                     symbolSearch="" 
                     setSymbolSearch={() => {}} 
@@ -94,5 +95,3 @@ export function ChartPanel({ title, description, selectedSymbol, onSymbolChange,
         </div>
     );
 }
-
-    

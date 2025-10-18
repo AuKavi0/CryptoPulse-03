@@ -4,7 +4,6 @@
 
 import React, { useMemo, useState } from 'react';
 import { type PriceData, formatPriceFixed } from '../dashboard';
-import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -24,6 +23,7 @@ interface LivePriceListProps {
     onToggleFavorite: (symbol: string) => void;
     filterFavorites?: boolean;
     singleSymbol?: string;
+    symbolsToWatch: string[];
 }
 
 export const PriceItem = React.memo(function PriceItem({
@@ -88,17 +88,17 @@ export const PriceItem = React.memo(function PriceItem({
     );
 });
 
-export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolClick, favorites, onToggleFavorite, filterFavorites = false, singleSymbol }: LivePriceListProps) {
+export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolClick, favorites, onToggleFavorite, filterFavorites = false, singleSymbol, symbolsToWatch }: LivePriceListProps) {
     const [showFavoritesOnly, setShowFavoritesOnly] = useState(filterFavorites);
 
     const filteredSymbols = useMemo(() => {
         if (singleSymbol) return [singleSymbol];
-        let symbols = (showFavoritesOnly || filterFavorites) ? favorites : SYMBOLS_TO_WATCH;
+        let symbols = (showFavoritesOnly || filterFavorites) ? favorites : symbolsToWatch;
         if (filterFavorites) return symbols; // For dashboard view, don't use the text search
         return symbols.filter(symbol => 
           symbol.toLowerCase().includes(symbolSearch.toLowerCase())
         );
-      }, [symbolSearch, showFavoritesOnly, favorites, filterFavorites, singleSymbol]);
+      }, [symbolSearch, showFavoritesOnly, favorites, filterFavorites, singleSymbol, symbolsToWatch]);
       
     if (filterFavorites) {
         return (
@@ -122,7 +122,7 @@ export function LivePriceList({ prices, symbolSearch, setSymbolSearch, onSymbolC
         <Card className="h-full flex flex-col">
             <CardHeader>
                 <CardTitle>Live Prices</CardTitle>
-                <CardDescription>Monitoring {SYMBOLS_TO_WATCH.length} symbols. Click a symbol to see its real-time chart.</CardDescription>
+                <CardDescription>Monitoring {symbolsToWatch.length} symbols. Click a symbol to see its real-time chart.</CardDescription>
                 <div className="flex flex-col gap-2 pt-2">
                     <div className="relative">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

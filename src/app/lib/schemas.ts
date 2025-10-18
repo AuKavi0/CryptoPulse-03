@@ -44,7 +44,11 @@ export const GenerateTradingSignalOutputSchema = z.object({
 export type GenerateTradingSignalOutput = z.infer<typeof GenerateTradingSignalOutputSchema>;
 
 // Schemas for generate-all-trading-signals
-export const GenerateAllTradingSignalsInputSchema = GenerateTradingSignalInputSchema.omit({ symbol: true });
+export const GenerateAllTradingSignalsInputSchema = z.object({
+    strategy: GenerateTradingSignalInputSchema.shape.strategy,
+    timeframe: GenerateTradingSignalInputSchema.shape.timeframe,
+    symbols: z.array(z.string()).describe("A list of symbols to scan."),
+});
 export type GenerateAllTradingSignalsInput = z.infer<typeof GenerateAllTradingSignalsInputSchema>;
 
 export const GenerateAllTradingSignalsOutputSchema = z.object({
@@ -61,5 +65,3 @@ export const AnalyzeTradingSignalOutputSchema = z.object({
   analysis: z.string().describe('A detailed, multi-paragraph analysis of the trading signal, explaining the indicators, potential risks, and market context.'),
 });
 export type AnalyzeTradingSignalOutput = z.infer<typeof AnalyzeTradingSignalOutputSchema>;
-
-    

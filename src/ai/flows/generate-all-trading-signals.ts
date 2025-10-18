@@ -9,7 +9,6 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 import { generateTradingSignal } from './generate-trading-signal';
-import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 import { 
     GenerateAllTradingSignalsInputSchema,
     GenerateAllTradingSignalsOutputSchema,
@@ -29,11 +28,11 @@ const generateAllTradingSignalsFlow = ai.defineFlow(
     inputSchema: GenerateAllTradingSignalsInputSchema,
     outputSchema: GenerateAllTradingSignalsOutputSchema,
   },
-  async ({ strategy, timeframe }) => {
-    console.log(`Starting scan of ${SYMBOLS_TO_WATCH.length} symbols using ${strategy} strategy on ${timeframe} timeframe.`);
+  async ({ strategy, timeframe, symbols }) => {
+    console.log(`Starting scan of ${symbols.length} symbols using ${strategy} strategy on ${timeframe} timeframe.`);
     
     // Create an array of promises, where each promise is a call to generate a signal for a single symbol
-    const signalPromises = SYMBOLS_TO_WATCH.map(symbol => 
+    const signalPromises = symbols.map(symbol => 
       generateTradingSignal({ symbol, strategy, timeframe })
     );
 

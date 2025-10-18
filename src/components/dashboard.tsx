@@ -3,7 +3,6 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { SYMBOLS_TO_WATCH } from "@/lib/constants";
 import { getSummary, getTradingSignal, getAllTradingSignalsAction, getSignalAnalysis, getNewsFeed } from "@/app/actions";
 
 import { Button } from "@/components/ui/button";
@@ -49,6 +48,15 @@ export type Alert = {
 };
 
 type BinanceKlinesResponse = (string | number)[][];
+type BinanceExchangeInfoSymbol = {
+    symbol: string;
+    status: string;
+    contractType: string;
+};
+type BinanceExchangeInfoResponse = {
+    symbols: BinanceExchangeInfoSymbol[];
+};
+
 
 type TradeMessage = {
     s: string; // Symbol
@@ -129,7 +137,7 @@ function MainContent({ activeView, ...props }: any) {
   }
 }
 
-function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSymbolClick, favorites, onToggleFavorite, structuredSummaryData, symbolSearch, setSymbolSearch, handleAlertClick }) {
+function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSymbolClick, favorites, onToggleFavorite, structuredSummaryData, symbolSearch, setSymbolSearch, handleAlertClick, symbolsToWatch }) {
     return (
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-6">
             <div className="space-y-6">
@@ -207,7 +215,7 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
                     <CardContent className="flex-1 min-h-0">
                         {favoritePrices.length > 0 ? (
                             <ScrollArea className="h-full">
-                                <LivePriceList prices={prices} symbolSearch="" setSymbolSearch={() => {}} onSymbolClick={onSymbolClick} favorites={favorites} onToggleFavorite={onToggleFavorite} filterFavorites={true} />
+                                <LivePriceList symbolsToWatch={symbolsToWatch} prices={prices} symbolSearch="" setSymbolSearch={() => {}} onSymbolClick={onSymbolClick} favorites={favorites} onToggleFavorite={onToggleFavorite} filterFavorites={true} />
                             </ScrollArea>
                         ) : (
                             <div className="text-center text-muted-foreground py-10 border rounded-md h-full flex items-center justify-center">
@@ -222,11 +230,12 @@ function DashboardView({ summary, handleSummarize, favoritePrices, prices, onSym
 }
 
 export function Dashboard() {
+  const [symbolsToWatch, setSymbolsToWatch] = useState<string[]>([]);
   const [prices, setPrices] = useState<Record<string, PriceData>>({});
   const [alerts, setAlerts] = useState<Record<string, Alert[]>>({});
   const [threshold, setThreshold] = useState(0.5);
   const [summary, setSummary] = useState<{ loading: boolean; text: string }>({ loading: false, text: '' });
-  const [selectedChartSymbol, setSelectedChartSymbol] = useState(SYMBOLS_TO_WATCH[0]);
+  const [selectedChartSymbol, setSelectedChartSymbol] = useState('');
   const [isClient, setIsClient] = useState(false);
   const [symbolSearch, setSymbolSearch] = useState("");
   const [priceHistory, setPriceHistory] = useState<Record<string, { time: string; price: number }[]>>({});
@@ -239,7 +248,7 @@ export function Dashboard() {
   const [analysisState, setAnalysisState] = useState<AnalysisState>({ signal: null, analysisText: null, loading: false, isOpen: false });
   const [selectedStrategy, setSelectedStrategy] = useState<Strategy>("SUPER_SIGNAL");
   const [selectedTimeframe, setSelectedTimeframe] = useState<Timeframe>("1h");
-  const [selectedSignalSymbol, setSelectedSignalSymbol] = useState(SYMBOLS_TO_WATCH[0]);
+  const [selectedSignalSymbol, setSelectedSignalSymbol] = useState('');
 
   // State for News Feed
   const [newsFeed, setNewsFeed] = useState<NewsFeedState>({ loading: false, articles: [] });
@@ -354,10 +363,11 @@ export function Dashboard() {
     return () => clearInterval(alertInterval);
   }, [isClient, toast]);
 
-  const fetchInitialHistory = useCallback(async () => {
+  const fetchInitialHistory = useCallback(async (symbols: string[]) => {
+    if (symbols.length === 0) return;
     const initialHistory: Record<string, { time: string; price: number }[]> = {};
-    for (let i = 0; i < SYMBOLS_TO_WATCH.length; i += HISTORY_FETCH_BATCH_SIZE) {
-        const batch = SYMBOLS_TO_WATCH.slice(i, i + HISTORY_FETCH_BATCH_SIZE);
+    for (let i = 0; i < symbols.length; i += HISTORY_FETCH_BATCH_SIZE) {
+        const batch = symbols.slice(i, i + HISTORY_FETCH_BATCH_SIZE);
         const results = await Promise.all(batch.map(async (symbol) => {
             try {
                 const apiSymbol = symbol.replace('.P', '');
@@ -372,6 +382,29 @@ export function Dashboard() {
     }
   }, []);
 
+  const fetchSymbols = useCallback(async () => {
+    try {
+        const response = await fetch('/api/binance/fapi/v1/exchangeInfo');
+        if (!response.ok) {
+            throw new Error('Failed to fetch exchange info');
+        }
+        const data: BinanceExchangeInfoResponse = await response.json();
+        const perpetualSymbols = data.symbols
+            .filter(s => s.status === 'TRADING' && s.contractType === 'PERPETUAL' && s.symbol.endsWith('USDT'))
+            .map(s => `${s.symbol}.P`);
+        
+        setSymbolsToWatch(perpetualSymbols);
+        if (perpetualSymbols.length > 0) {
+            setSelectedChartSymbol(perpetualSymbols[0]);
+            setSelectedSignalSymbol(perpetualSymbols[0]);
+            fetchInitialHistory(perpetualSymbols);
+        }
+    } catch (error) {
+        console.error("Failed to fetch symbols:", error);
+        // Fallback or error handling
+    }
+  }, [fetchInitialHistory]);
+
   useEffect(() => {
     if (!isClient) return;
     try {
@@ -384,16 +417,16 @@ export function Dashboard() {
         const savedFavorites = localStorage.getItem('cryptoPulseFavorites');
         if (savedFavorites) setFavorites(JSON.parse(savedFavorites));
     } catch (error) { console.error("Failed to load from localStorage:", error); }
-    fetchInitialHistory();
-  }, [isClient, fetchInitialHistory]);
+    fetchSymbols();
+  }, [isClient, fetchSymbols]);
   
   useEffect(() => { if (isClient) localStorage.setItem('cryptoPulseAlerts', JSON.stringify(alerts)); }, [alerts, isClient]);
   useEffect(() => { if (isClient) localStorage.setItem('cryptoPulseFavorites', JSON.stringify(favorites)); }, [favorites, isClient]);
 
   useEffect(() => {
-    if (!isClient) return;
+    if (!isClient || symbolsToWatch.length === 0) return;
 
-    const streams = SYMBOLS_TO_WATCH.map(s => s.replace('.P', '').toLowerCase() + '@trade').join('/');
+    const streams = symbolsToWatch.map(s => s.replace('.P', '').toLowerCase() + '@trade').join('/');
     const ws = new WebSocket(`wss://fstream.binance.com/stream?streams=${streams}`);
 
     const onMessage = (event: MessageEvent) => {
@@ -422,9 +455,11 @@ export function Dashboard() {
     };
 
     return () => {
-        ws.close();
+        if(ws.readyState === WebSocket.OPEN) {
+          ws.close();
+        }
     };
-  }, [isClient]);
+  }, [isClient, symbolsToWatch]);
 
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
@@ -453,7 +488,7 @@ export function Dashboard() {
               const singleResult = await getTradingSignal({ symbol: selectedSignalSymbol, strategy: selectedStrategy, timeframe: selectedTimeframe });
               result = [singleResult];
           } else {
-              const allResults = await getAllTradingSignalsAction({ strategy: selectedStrategy, timeframe: selectedTimeframe });
+              const allResults = await getAllTradingSignalsAction({ strategy: selectedStrategy, timeframe: selectedTimeframe, symbols: symbolsToWatch });
               result = allResults.signals;
           }
           setSignalState({ loading: false, data: result, error: null });
@@ -585,17 +620,18 @@ export function Dashboard() {
     return data;
 }, [alerts, symbolSearch]);
   
-  const favoritePrices = useMemo(() => SYMBOLS_TO_WATCH.filter(s => favorites.includes(s)), [favorites]);
+  const favoritePrices = useMemo(() => symbolsToWatch.filter(s => favorites.includes(s)), [favorites, symbolsToWatch]);
 
-  if (!isClient) return <DashboardSkeleton />;
+  if (!isClient || symbolsToWatch.length === 0) return <DashboardSkeleton />;
 
   const props = {
-    summary, handleSummarize, favoritePrices, prices, onSymbolClick: handleSymbolClick, favorites, onToggleFavorite: handleToggleFavorite, structuredSummaryData, symbolSearch, setSymbolSearch, handleAlertClick,
-    livePriceProps: { prices, symbolSearch, setSymbolSearch, onSymbolClick: handleSymbolClick, favorites, onToggleFavorite: handleToggleFavorite },
+    summary, handleSummarize, favoritePrices, prices, onSymbolClick: handleSymbolClick, favorites, onToggleFavorite: handleToggleFavorite, structuredSummaryData, symbolSearch, setSymbolSearch, handleAlertClick, symbolsToWatch,
+    livePriceProps: { symbolsToWatch, prices, symbolSearch, setSymbolSearch, onSymbolClick: handleSymbolClick, favorites, onToggleFavorite: handleToggleFavorite },
     alertsTabProps: { allAlerts, symbolSearch, setSymbolSearch, setAlerts, onAlertClick: handleAlertClick },
-    realTimeChartProps: { title: "Real-time Price Chart", description: "Live price movements for the selected symbol.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: realTimeChartData, noDataText: "Waiting for price data...", prices, favorites, onToggleFavorite: handleToggleFavorite, onSymbolClick: handleSymbolClick },
-    alertChartProps: { title: "Alert History Chart", description: "Historical price chart based on triggered alerts.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: alertChartData, noDataText: "Not enough alert data to display chart for this symbol.", prices, favorites, onToggleFavorite: handleToggleFavorite, onSymbolClick: handleSymbolClick },
+    realTimeChartProps: { symbolsToWatch, title: "Real-time Price Chart", description: "Live price movements for the selected symbol.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: realTimeChartData, noDataText: "Waiting for price data...", prices, favorites, onToggleFavorite: handleToggleFavorite, onSymbolClick: handleSymbolClick },
+    alertChartProps: { symbolsToWatch, title: "Alert History Chart", description: "Historical price chart based on triggered alerts.", selectedSymbol: selectedChartSymbol, onSymbolChange: setSelectedChartSymbol, chartData: alertChartData, noDataText: "Not enough alert data to display chart for this symbol.", prices, favorites, onToggleFavorite: handleToggleFavorite, onSymbolClick: handleSymbolClick },
     tradingSignalsProps: {
+        symbolsToWatch,
         signalState,
         analysisState,
         selectedStrategy,

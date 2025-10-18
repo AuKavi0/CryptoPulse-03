@@ -17,7 +17,6 @@ import { formatPriceFixed, type SignalState, type AnalysisState, type SignalWith
 import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Skeleton } from '../ui/skeleton';
 import { Combobox } from '../ui/combobox';
-import { SYMBOLS_TO_WATCH } from '@/lib/constants';
 import { PriceItem } from './live-price-list';
 
 type Strategy = NonNullable<GenerateTradingSignalInput['strategy']>;
@@ -40,6 +39,7 @@ interface TradingSignalsSheetProps {
     favorites: string[];
     onToggleFavorite: (symbol: string) => void;
     onSymbolClick: (symbol: string) => void;
+    symbolsToWatch: string[];
 }
 
 const STRATEGIES: { value: Strategy, label: string, description: string }[] = [
@@ -87,9 +87,10 @@ export function TradingSignalsSheet({
     prices,
     favorites,
     onToggleFavorite,
-    onSymbolClick
+    onSymbolClick,
+    symbolsToWatch
 }: TradingSignalsSheetProps) {
-    const symbolComboboxItems = useMemo(() => SYMBOLS_TO_WATCH.map(symbol => ({ value: symbol, label: symbol.replace('.P', '') })), []);
+    const symbolComboboxItems = useMemo(() => symbolsToWatch.map(symbol => ({ value: symbol, label: symbol.replace('.P', '') })), [symbolsToWatch]);
     
     const selectedStrategyDescription = STRATEGIES.find(s => s.value === selectedStrategy)?.description;
     const isSingleSymbolStrategy = selectedStrategy === 'ULTRA_SIGNAL' || selectedStrategy === 'MOON_LANDING';
@@ -232,5 +233,3 @@ export function TradingSignalsSheet({
         </Card>
     );
 }
-
-    
