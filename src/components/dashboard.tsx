@@ -279,6 +279,12 @@ export function Dashboard() {
         return { ...prevHistory, [symbol]: symbolHistory };
     });
   }, []);
+  
+  const callbackRef = useRef(processPriceData);
+  useEffect(() => {
+    callbackRef.current = processPriceData;
+  }, [processPriceData]);
+
 
   useEffect(() => {
     if (!isClient) return;
@@ -383,9 +389,9 @@ export function Dashboard() {
     if (!isClient) return;
 
     const sockets: WebSocket[] = [];
-    const callback = (event: MessageEvent) => {
+    const onMessage = (event: MessageEvent) => {
         const trade = JSON.parse(event.data) as TradeMessage;
-        processPriceData(trade);
+        callbackRef.current(trade);
     };
 
     SYMBOLS_TO_WATCH.forEach(symbol => {
@@ -393,7 +399,7 @@ export function Dashboard() {
             const streamName = symbol.replace('.P', '').toLowerCase() + '@trade';
             const ws = new WebSocket(`wss://fstream.binance.com/ws/${streamName}`);
             
-            ws.onmessage = callback;
+            ws.onmessage = onMessage;
 
             ws.onerror = (errorEvent) => {
                 console.log(`WebSocket error for ${symbol}:`, JSON.stringify(errorEvent, ["message", "name", "type", "code"]));
@@ -408,7 +414,7 @@ export function Dashboard() {
     return () => {
         sockets.forEach(ws => ws.close());
     };
-}, [isClient, processPriceData]);
+  }, [isClient]);
 
 
   const handleAlertClick = (symbol: string) => { setSelectedChartSymbol(symbol); setActiveView('alert-chart'); };
