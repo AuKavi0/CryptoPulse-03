@@ -55,6 +55,11 @@ type TradeMessage = {
     p: string; // Price
 };
 
+type CombinedStreamMessage = {
+    stream: string;
+    data: TradeMessage;
+}
+
 // Types for Trading Signals
 type Strategy = NonNullable<GenerateTradingSignalInput['strategy']>;
 type Timeframe = NonNullable<GenerateTradingSignalInput['timeframe']>;
@@ -388,31 +393,36 @@ export function Dashboard() {
   useEffect(() => {
     if (!isClient) return;
 
-    const sockets: WebSocket[] = [];
+    const streams = SYMBOLS_TO_WATCH.map(s => s.replace('.P', '').toLowerCase() + '@trade').join('/');
+    const ws = new WebSocket(`wss://fstream.binance.com/stream?streams=${streams}`);
+
     const onMessage = (event: MessageEvent) => {
-        const trade = JSON.parse(event.data) as TradeMessage;
-        callbackRef.current(trade);
+      try {
+        const message: CombinedStreamMessage = JSON.parse(event.data);
+        if (message.data && message.data.p) {
+          callbackRef.current(message.data);
+        }
+      } catch (error) {
+        console.error("Error parsing WebSocket message:", error);
+      }
     };
 
-    SYMBOLS_TO_WATCH.forEach(symbol => {
-        try {
-            const streamName = symbol.replace('.P', '').toLowerCase() + '@trade';
-            const ws = new WebSocket(`wss://fstream.binance.com/ws/${streamName}`);
-            
-            ws.onmessage = onMessage;
+    ws.onmessage = onMessage;
 
-            ws.onerror = (errorEvent) => {
-                console.log(`WebSocket error for ${symbol}:`, JSON.stringify(errorEvent, ["message", "name", "type", "code"]));
-            };
-            
-            sockets.push(ws);
-        } catch (error) {
-            console.error(`Failed to create WebSocket for ${symbol}:`, error);
-        }
-    });
+    ws.onerror = (errorEvent) => {
+        console.error("WebSocket error:", JSON.stringify(errorEvent, ["message", "name", "type", "code"]));
+    };
+    
+    ws.onopen = () => {
+        console.log("Combined WebSocket connection established.");
+    };
+
+    ws.onclose = () => {
+        console.log("Combined WebSocket connection closed.");
+    };
 
     return () => {
-        sockets.forEach(ws => ws.close());
+        ws.close();
     };
   }, [isClient]);
 
